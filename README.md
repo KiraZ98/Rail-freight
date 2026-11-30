@@ -297,6 +297,21 @@ capacity level. Profit advantage of mixed over intree, mean of the three demand 
 - The real track counts never bind (busiest station 24-53 % of its tracks, mean, mixed policy).
 - One network with three demand sets, so these are not three independent networks. Demand is synthetic.
 
+### RQ1 on the German network, whole trains (preliminary, mostly not conclusive)
+
+`rq1_german.py whole`: 108 runs, limit 120 s each on a laptop that was running another job. Only
+31 are proven optimal (largest gap 2.1 %); the rest stopped at the limit.
+
+- **Base demand is readable** (gaps up to 0.30 %): mixed earns 0.80-0.85 % more than intree at every
+  capacity level (mean of three demand sets), with no trend as capacity tightens.
+- **+25 % and +50 % demand are not:** the mean gap (0.7-1.1 %) is as large as the difference between
+  the policies (0.6-0.8 %). The bounds prove mixed above intree in 8 of 24 scenarios there,
+  and in 12 of 12 at base demand.
+- Compared with fractional trains, profit at published capacities is 4.7 % lower, trains are 92-94 %
+  full, and far more cars change trains (0.66 against 0.17 per car at base demand).
+- The slight growth of the advantage under tight capacity (fractional trains) can be neither
+  confirmed nor refuted with these runs. They need more time, or fewer scenarios.
+
 ## Data format
 
 One folder per instance:
@@ -331,7 +346,8 @@ A blank cell means the source gives no value.
 3. **To confirm in the team:** the capacity-level definition (`"peak"` or `"station"`) and
    demand growth as extra shipments, both described under RQ1 experiments.
 4. **Open:** time limit per run and how the MIP gap is reported.
-5. **Open:** whole or fractional trains. RQ3 uses whole trains (`INTEGER_TRAINS = True`), RQ1 and
+5. **Open:** whole or fractional trains. Whole trains solve in seconds on the small networks, but
+   mostly not within 120 s on the German one. RQ3 uses whole trains (`INTEGER_TRAINS = True`), RQ1 and
    RQ2 fractional; all three should use the same before the report.
 6. **Open:** the track limit in RQ1. `rq1_experiments.py` now runs with `TRACK_LIMIT = True` by
    default, and tracks tighten together with capacity; separating the two effects is still to do.
