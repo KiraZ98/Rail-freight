@@ -1,7 +1,7 @@
 # RQ3: relative profit loss on a common ε grid (preliminary)
 
 Nier He, branch `rq3-nier`, 30 Nov 2026. Six small networks (the paper's case and
-`random_V10_S80_D40_seed1..5`). The German network is not run yet.
+`random_V10_S80_D40_seed1..5`) and the German network (`german_V19_D80_seed1..3`).
 
 ## What was done
 
@@ -89,9 +89,45 @@ at published, 7.5 / 8.2 / 7.1 % at 80 %, 15.5 / 15.9 / 15.5 % at 60 %.
   in that column only mean the common ε lies below the other levels' S_min. This also affects
   RQ1 if the team chooses station scaling with the track limit.
 
+## German network (19 yards, 1026 services, 80 demands, seeds 1–3)
+
+```bash
+python rq3_relative_loss.py --network german --grid 0.005
+```
+
+Set up as `rq1_german.py`: fractional trains, peak scaling, track limit with the real track
+counts (Bundestag), fixed at every capacity level, 120 s per run. ε step 0.5 pp, because the
+ε ranges are narrow. 227 ε runs, all optimal. Files `rq3_relative_loss_*_german_fractional_tracks_peak.*`.
+
+Mean of the three seeds, mixed / intree / inseparable:
+
+| Capacity | S_min | S_max | (P0 − Pε)/P0 at the curve's own S_max | (P0_ref − P0)/P0_ref |
+|---|---|---|---|---|
+| published | 96.9 / 96.6 / 96.9 % | 99.3 % | 0.1 / 0.1 / 0.1 % | 0.0 / 0.7 / 0.0 % |
+| 100 % | 96.9 / 96.6 / 96.9 % | 99.3 % | 0.1 / 0.1 / 0.1 % | 0.0 / 0.7 / 0.0 % |
+| 80 % | 94.3 / 93.9 / 94.3 % | 96.9 % | 1.9 / 2.0 / 1.9 % | 0.9 / 1.6 / 0.9 % |
+| 60 % | 90.2 / 89.8 / 90.2 % | 93.0 % | 3.5 / 3.5 / 3.5 % | 3.2 / 3.9 / 3.2 % |
+
+- **Almost no trade-off.** The profit-maximising plan already serves 90–97 % of the demand,
+  and the ε range is only 2–3 pp wide (small networks: 9–17 pp). Serving everything that can
+  be served costs at most 3.5 % of the profit (small networks: often more than the whole profit).
+  Reason: the synthetic demand (base-paper recipe on long German distances) is almost all
+  profitable, so profit and service hardly conflict.
+- **Expectation 1 holds in direction, not in size:** the loss at the ceiling grows from 0.1 %
+  to 1.9 % to 3.5 % as capacity tightens; capacity mainly moves the whole range to the left
+  (S_max 99 → 97 → 93 %).
+- **Expectation 2 does not hold:** mixed and inseparable give identical curves; intree serves
+  about 0.3 pp less at P0 and earns 0.7–0.8 pp less, but its loss at the ceiling is the same.
+- The common-highest-ε comparison used for the small networks lies below most curves' S_min
+  here (all losses 0), so the German results use each curve's own S_max instead.
+- Published ≠ no limit here: the real track counts already bind (S_min 96.9 % against 98.2 %
+  for seed 1 without any yard limit).
+- The frontiers are flat and drop only at the very end (last 0.5–1 pp of service).
+
 ## Caveats
 
-- Six small networks (8–10 stations); the proposal asks for a medium network.
+- Six small networks (8–10 stations) and three demand seeds of the German network; the German
+  demand is synthetic, so its near-absence of a trade-off may not hold for real demand.
 - Many curves end with negative profit: the last points of service cost more than the whole profit.
 - Base demand only; demand is synthetic; costs and revenues in the base paper's CNY units.
 
@@ -110,7 +146,9 @@ at published, 7.5 / 8.2 / 7.1 % at 80 %, 15.5 / 15.9 / 15.5 % at 60 %.
 7. How to merge `rq3-nier` (collaborator access and a PR?), and who updates the RQ3 part of
    the README; keep `rq3_experiments.py`?
 
+8. German network: the synthetic demand leaves almost no profit–service trade-off. Is that
+   acceptable for RQ3, or should RQ3 use real demand (Destatis 46131) or lower revenues?
+
 ## Next
 
-Run `rq3_relative_loss.py` on `german_V19_D80_seed1..3` (check first whether published
-capacities bind there), then write the RQ3 section of the report.
+Write the RQ3 section of the report once the team has chosen the settings.

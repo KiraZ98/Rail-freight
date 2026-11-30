@@ -34,6 +34,7 @@ so RQ3 always matches RQ1's main results. To prepare the other settings the team
     python rq3_relative_loss.py --trains whole      # whole trains instead of fractional
     python rq3_relative_loss.py --tracks off        # no track limit
     python rq3_relative_loss.py --scaling station   # capacity scaled per station
+    python rq3_relative_loss.py --network german    # German network, set up as rq1_german.py
 
 Outputs (results/, the suffix names the setting, e.g. _fractional_tracks_peak):
   rq3_relative_loss_runs.csv      one row per curve and eps
@@ -69,10 +70,14 @@ TIME_LIMIT = 600
 TOLERANCE = 1e-6                   # solve the right end at S_max - TOLERANCE to avoid round-off
 
 
+GERMAN = ["german_V19_D80_seed" + str(seed) for seed in [1, 2, 3]]
+NETWORK = "small"
+
+
 def suffix():
-    """Names the setting in the result files, e.g. _fractional_tracks_peak."""
-    return ("_whole" if INTEGER_TRAINS else "_fractional") + ("_tracks" if TRACK_LIMIT else "") \
-        + "_" + rq1.CAPACITY_REFERENCE
+    """Names the setting in the result files, e.g. _fractional_tracks_peak (_german_... for Germany)."""
+    return ("_german" if NETWORK == "german" else "") + ("_whole" if INTEGER_TRAINS else "_fractional") \
+        + ("_tracks" if TRACK_LIMIT else "") + "_" + rq1.CAPACITY_REFERENCE
 COLOUR = {"mixed": "#2a78d6", "intree": "#eb6834", "inseparable": "#1baf7a"}
 MARKER = {"mixed": "o", "intree": "s", "inseparable": "^"}
 
@@ -277,18 +282,28 @@ def print_summary(curves, top):
 
 
 def main():
-    global INTEGER_TRAINS, TRACK_LIMIT
+    global INTEGER_TRAINS, TRACK_LIMIT, INSTANCES, NETWORK, TIME_LIMIT, GRID_STEP
     parser = argparse.ArgumentParser(description="RQ3 relative profit loss. Defaults: as in RQ1.")
     parser.add_argument("--trains", choices=["fractional", "whole"],
                         default="whole" if INTEGER_TRAINS else "fractional")
     parser.add_argument("--tracks", choices=["on", "off"], default="on" if TRACK_LIMIT else "off")
     parser.add_argument("--scaling", choices=["peak", "station"], default=rq1.CAPACITY_REFERENCE)
+    parser.add_argument("--network", choices=["small", "german"], default="small",
+                        help="german: as rq1_german.py, real track counts fixed at every level, 120 s")
+    parser.add_argument("--grid", type=float, default=GRID_STEP, help="eps step (0.01 = 1 pp)")
     args = parser.parse_args()
+    NETWORK = args.network
+    GRID_STEP = args.grid
+    if NETWORK == "german":
+        INSTANCES = GERMAN
+        rq1.TRACKS_SOURCE = "data"   # the Bundestag track counts, as in rq1_german.py
+        TIME_LIMIT = 120             # as in rq1_german.py
     INTEGER_TRAINS = args.trains == "whole"
     TRACK_LIMIT = args.tracks == "on"
     rq1.CAPACITY_REFERENCE = args.scaling   # rq1.set_capacity reads this setting
     tag = suffix()
-    print(f"Setting: {args.trains} trains, track limit {args.tracks}, {args.scaling} scaling", flush=True)
+    print(f"Setting: {NETWORK} network, {args.trains} trains, track limit {args.tracks}, "
+          f"{args.scaling} scaling, eps step {GRID_STEP}", flush=True)
 
     rq3.RESULTS.mkdir(parents=True, exist_ok=True)
     all_rows, all_curves = [], []
@@ -296,7 +311,8 @@ def main():
         rows, curves = run_instance(instance)
         all_rows += rows
         all_curves += curves
-    setting = {"trains": args.trains, "track_limit": args.tracks, "scaling": args.scaling}
+    setting = {"network": NETWORK, "trains": args.trains, "track_limit": args.tracks,
+               "scaling": args.scaling}
     runs = pd.DataFrame(all_rows).assign(**setting)
     curves = pd.DataFrame(all_curves).assign(**setting)
 
