@@ -382,3 +382,42 @@ A blank cell means the source gives no value.
    networks the two settings disagree at base demand and tight capacity (RQ1, whole-trains check).
 6. **Open:** the track limit in RQ1. `rq1_experiments.py` now runs with `TRACK_LIMIT = True` by
    default, and tracks tighten together with capacity; separating the two effects is still to do.
+
+## RQ3 relative profit loss (Nier, preliminary)
+
+`rq3_relative_loss.py` computes the proposal's measure (P0 − Pε)/P0 on one common ε grid per
+instance, with exact right ends S_max. It takes capacity levels, scaling, track rule and train
+setting from `rq1_experiments.py`, so RQ3 follows RQ1; `--trains`, `--tracks`, `--scaling` and
+`--network german` select other settings. `rq3_compare_settings.py` compares the settings.
+Details, all tables and the commands: `results/rq3_relative_loss_notes.md`.
+
+### Summary
+
+- **Small networks** (six instances, RQ1's setting: fractional, track limit, peak), loss at the
+  highest ε every curve reaches, mixed / intree / inseparable: published 8 / 9 / 6 %,
+  80 % 24 / 30 / 21 %, 60 % 84 / 86 / 83 %.
+  - Tighter capacity raises the loss, gradually (proposal expectation 1: holds).
+  - Mixed loses less than intree at every level, but inseparable loses least (expectation 2:
+    half holds). The policy gap is largest at 80 % and nearly gone at 60 %.
+  - Both points hold in all four peak-scaled settings (fractional / whole trains, track limit
+    on / off).
+- **German network** (three seeds, set up as `rq1_german.py`): almost no trade-off. The
+  profit-maximising plan already serves 90–97 % of the demand, the ε range is 2–3 pp wide, and
+  serving everything possible costs at most 3.5 % of the profit (0.1 / 1.9 / 3.5 % at
+  published / 80 % / 60 %). Mixed and inseparable are identical; intree has the same loss.
+- On the small networks, published capacities never bind on any RQ3 curve (≤ 50 % used), so
+  "published" equals the proposal's "100 % (no limit)". On the German network the real track
+  counts already bind, so there they differ.
+
+### Open issues
+
+1. **The 60 % numbers are not robust** (64–127 % across settings on the small networks): the
+   comparison point sits at the steep end of the 60 % curves. Compare policies at 80 %.
+2. **Station scaling with the track limit** makes even the 100 % level too tight for the
+   reference plan (S_max 25 % instead of 47 %). Intended? Affects RQ1 too (Decisions 3 and 6).
+3. **Synthetic German demand is almost all profitable**, so RQ3 shows little there. Real demand
+   (Destatis 46131) or lower revenues would test the trade-off properly.
+4. **Different comparison points**: common highest ε on the small networks, each curve's own
+   S_max on the German network (the common ε lies below most S_min there).
+5. Still open from the Decisions above: track limit (6), whole or fractional trains (5), peak or
+   station (3), and whether the proposal's elastic capacity belt is still planned (1).
