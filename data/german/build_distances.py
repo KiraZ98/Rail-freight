@@ -118,8 +118,10 @@ def rail_matrix(yards):
     # Fewer, larger Overpass queries: with the default (50 x 50 km) Germany is split into about
     # 184 queries, which takes hours; with this setting it is about 10.
     ox.settings.max_query_area_size = 50_000_000_000
-    # main-line rail only: no sidings, yards, spurs or crossovers
-    rail_filter = '["railway"="rail"]["service"!~"siding|yard|spur|crossover"]'
+    # main-line rail only: no sidings, yards or spurs. Crossovers must stay in: they connect
+    # parallel tracks, and without them routes take long detours (Heilbronn - Nürnberg was
+    # 249 km instead of 179 km).
+    rail_filter = '["railway"="rail"]["service"!~"siding|yard|spur"]'
     print("Downloading German rail network from OpenStreetMap (first run is slow)...")
     G = ox.graph_from_place("Germany", custom_filter=rail_filter, simplify=True, retain_all=True)
     G = ox.convert.to_undirected(G)

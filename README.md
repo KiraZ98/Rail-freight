@@ -24,6 +24,7 @@ A value without a source is left blank, not guessed.
 | `data/instances/random_V10_S80_D40_seed1..5/` | Five random instances: 10 stations, 80 services, 40 demands |
 | `data/instances/random_V10_S220_D260_*`, `random_V15_*`, `random_V20_*` | Larger random instances for RQ2, three seeds per size |
 | `data/german/` | German yard data (Bundestag Drucksache 19/26856), yard coordinates, rail distances and the distance script |
+| `rq1_german.py` | RQ1 grid on the German network, with fractional or whole trains and the real track counts |
 | `build_german_instance.py` | Builds the German network as instances from the yard data and rail distances |
 | `data/instances/german_V19_D80_seed1..3/` | German network: 19 yards, 1,026 services, 80 synthetic demands (three demand sets) |
 | `results/` | RQ1, RQ2 and RQ3 run tables and figures |
@@ -156,8 +157,9 @@ Profit advantage of the mixed policy over the intree policy, mean of the six ins
 | 80 % | 0.8 % | 3.0 % | 5.6 % |
 | 60 % | 0.6 % | 3.4 % | 7.6 % |
 
-- **Demand has a clear effect:** the advantage of mixed blocking grows with demand in every
-  capacity level.
+- **Demand:** the mean advantage of mixed blocking grows with demand in every capacity level,
+  but two networks drive it: at +50 % demand and published capacities the mean is 8.4 %, the
+  median 3.6 %.
 - **Capacity has no clear effect:** at base demand the advantage shrinks as capacity tightens;
   at higher demand it moves little and not in one direction. It differs a lot by instance:
   from 0 % in two of the six instances to over 20 % in two others at +50 % demand.
@@ -166,8 +168,9 @@ Profit advantage of the mixed policy over the intree policy, mean of the six ins
   capacity; at +50 % demand it rises from 57 % to 77 % as capacity tightens.
 - The inseparable policy stays ahead of mixed (on average 1.9 % at base demand and 8.8 % at
   +50 % with published capacities), and that gap narrows as capacity tightens.
-- Reclassifications per served car fall mildly as capacity tightens (mean 0.55 to 0.46 at
-  base demand).
+- Reclassifications per served car: the mean falls as capacity tightens (0.55 to 0.46 at base
+  demand), but this is not general. From published to 60 % capacity they fall in four of the six
+  networks and rise in two (seeds 1 and 5), at every demand level.
 - At the published capacities no station of the paper's case is more than 32 % used, so the
   capacity constraints (6) and (7) are not active in the paper's own example.
 
@@ -176,8 +179,9 @@ Profit advantage of the mixed policy over the intree policy, mean of the six ins
 Tracks per station = classification capacity / 76, rounded down (76 cars per track and day at
 Maschen), so they tighten together with the capacity levels.
 
-- At published capacities the limit is never active (busiest station uses 18-27 % of its tracks).
-- At the scaled levels it is active (busiest station 90-100 %).
+- At published capacities the limit is never active (busiest station uses 19-28 % of its tracks, mean over
+  the networks, mixed policy).
+- At the scaled levels it is active (busiest station 92-100 %).
 - It never increases the advantage of mixed over intree, and reduces it at higher demand:
   at +50 % demand from 7.6 % to 6.6 % (60 % capacity) and from 5.6 % to 4.8 % (80 %).
   Likely reason: intree forms fewer, fuller blocks and so needs fewer tracks (to be checked).
@@ -258,16 +262,40 @@ in each folder's `SOURCES.md`:
   Seddin and Seddin Süd are 0.3 km apart and on the same rail point, so they are merged into one
   node with 60 tracks: 19 yards. Capacity = tracks x 76 cars per track per day.
 - **Rail distances:** shortest paths on the OpenStreetMap main-line rail network
-  (`data/german/build_distances.py`, all 342 yard pairs connected). Rail distance is on average
-  1.28 times the straight-line distance (1.10 to 1.77).
+  (`data/german/build_distances.py`, all yard pairs connected, every yard within 1.2 km of its rail
+  point in the first build). Rail distance is in the median 1.25 times the straight-line distance
+  (1.11 to 1.60). Crossover tracks must stay in the network: a first version without them was up to
+  39 % too long (Heilbronn - Nürnberg). Not yet compared with published route lengths.
+- **Limit of the yard capacities:** only nine of the German sites are full marshalling yards
+  (Bundestag 19/26856); the others are smaller node stations, some without a hump. 76 cars per
+  track and day comes from Maschen and is probably too high for them.
 - **Not yet German:** service classes, train and car costs, waiting times and demand follow the
   base paper's values and recipe; demand is synthetic (80 shipments per set).
 
-First test (published capacities, fractional trains): all 18 runs (3 demand sets x 3 policies,
-with and without the track limit) solve to optimality in 2-13 s. At maximum profit 94-99 % of
-the demand is served, because every yard pair has a direct service. The busiest yard uses
-45-66 % of its capacity and the track limit never binds, so, as in the paper's case, capacity only
-matters once it is scaled down. Mixed earns 0.4-1.3 % more than intree and the same as inseparable.
+Test at published capacities: all 18 runs (3 demand sets x 3 policies, with and without the track
+limit) solve to optimality in 1-14 s. 94-99 % of the demand is served at maximum profit; the
+busiest yard uses 47-70 % of its capacity and 33-54 % of its tracks, so nothing binds.
+
+### RQ1 on the German network, fractional trains (preliminary)
+
+`rq1_german.py fractional`: 108 runs, all optimal (up to 40 s). Real track counts, fixed at every
+capacity level. Profit advantage of mixed over intree, mean of the three demand sets:
+
+| Capacity level | Base demand | +25 % demand | +50 % demand |
+|---|---|---|---|
+| published | 0.70 % | 0.71 % | 0.71 % |
+| 100 % | 0.71 % | 0.71 % | 0.72 % |
+| 80 % | 0.71 % | 0.72 % | 0.77 % |
+| 60 % | 0.73 % | 0.76 % | 0.86 % |
+
+- The advantage is small and grows slightly as capacity tightens, unlike on the six small
+  networks. Demand alone has no effect on it at published capacities.
+- Mixed and inseparable earn the same within the solver's tolerance.
+- Tight capacity lowers the share of demand served (96.9 % to 90.2 % at base demand, 96.9 % to
+  83.0 % at +50 %) and shifts traffic to direct trains (reclassifications per car 0.17 to 0.15 and
+  0.18 to 0.14, published against 60 %, mean).
+- The real track counts never bind (busiest station 24-53 % of its tracks, mean, mixed policy).
+- One network with three demand sets, so these are not three independent networks. Demand is synthetic.
 
 ## Data format
 
@@ -290,7 +318,7 @@ A blank cell means the source gives no value.
 | RQ2: sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
 | Track limit: tighten tracks alone, at fixed capacity | `rq1_experiments.py`, `set_tracks()` |
 | Rerun RQ1 and RQ2 with whole trains | setting `INTEGER_TRAINS` |
-| RQ1-RQ3 on the German network | add `german_V19_D80_seed1..3` to `INSTANCES` in the experiment scripts |
+| RQ2 and RQ3 on the German network | add `german_V19_D80_seed1..3` to the experiment scripts |
 | German network: real demand instead of the synthetic one | Destatis GENESIS 46131, then `build_german_instance.py` |
 | German network: German train classes, costs and waiting times | sources still to find (now the base paper's values) |
 
