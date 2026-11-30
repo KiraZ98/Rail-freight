@@ -1,0 +1,116 @@
+# RQ3: relative profit loss on a common ε grid (preliminary)
+
+Nier He, branch `rq3-nier`, 30 Nov 2026. Six small networks (the paper's case and
+`random_V10_S80_D40_seed1..5`). The German network is not run yet.
+
+## What was done
+
+`rq3_relative_loss.py` computes the proposal's measure of the profit–service trade-off,
+(P0 − Pε)/P0 (proposal, Section 4). For every instance, capacity level and policy (one curve):
+
+1. maximise profit without ε → P0 and its service share S_min (left end of the curve)
+2. maximise the cars served (all costs 0, revenue = cars, as in `check_rq3_ceilings.py`) →
+   S_max (right end)
+3. maximise profit with `served ≥ ε × total demand` for ε on one common grid per instance
+   (one percentage point apart), so all curves are solved at the same ε values
+
+Two losses per point: `loss_own` = (P0 − Pε)/P0 with the curve's own P0 (the proposal's
+measure) and `loss_ref` = (P0_ref − Pε)/P0_ref with P0_ref = mixed policy at published
+capacities (also counts what the capacity level and the policy cost).
+
+**Same scenarios as RQ1.** The script imports `CAPACITY_LEVELS`, `set_capacity`, `set_tracks`,
+`level_name`, `INTEGER_TRAINS`, `TRACK_LIMIT` and `CAPACITY_REFERENCE` from
+`rq1_experiments.py`, so it always uses RQ1's current settings. Other settings for the open
+decisions are chosen on the command line:
+
+```bash
+python rq3_relative_loss.py                      # as RQ1: fractional, track limit, peak
+python rq3_relative_loss.py --tracks off
+python rq3_relative_loss.py --trains whole
+python rq3_relative_loss.py --scaling station
+python rq3_compare_settings.py                   # all settings side by side
+```
+
+Result files carry the setting in their name, e.g. `rq3_relative_loss_runs_fractional_tracks_peak.csv`.
+
+## Checks
+
+- S_max equals the exact ceilings of `check_rq3_ceilings.py` (difference 0).
+- All ε runs of all five settings are optimal (about 4,300 runs, none stopped by the time limit).
+- **Published = no yard limit on the small networks.** Every plan on the no-limit curves
+  (314 plans, all policies) fits the published capacities; the busiest station uses at most
+  50 %. So "published" gives exactly the results of the proposal's "100 % (no limit)".
+  Not yet checked on the German network.
+
+## Main results (RQ1's current setting: fractional trains, track limit, peak scaling)
+
+Mean of the six instances. "Common highest ε" = the highest grid ε that every curve of an
+instance reaches (37, 15, 42, 29, 35 and 65 %).
+
+| Capacity | S_min (mixed / intree / insep.) | S_max | (P0 − Pε)/P0 at common highest ε |
+|---|---|---|---|
+| published | 36.4 / 35.2 / 36.5 % | 51.1 / 49.8 / 53.8 % | 7.9 / 8.7 / 6.0 % |
+| 100 % | 36.4 / 35.2 / 36.5 % | 47.0 / 45.9 / 47.7 % | 8.7 / 9.7 / 7.0 % |
+| 80 % | 32.3 / 32.7 / 32.4 % | 42.9 / 42.8 / 43.4 % | 24.1 / 30.2 / 20.5 % |
+| 60 % | 28.9 / 28.9 / 28.9 % | 37.9 / 37.9 / 38.1 % | 83.8 / 85.7 / 83.3 % |
+
+Profit lost already without a service requirement, (P0_ref − P0)/P0_ref: 0 / 2.7 / −2.0 %
+at published, 7.5 / 8.2 / 7.1 % at 80 %, 15.5 / 15.9 / 15.5 % at 60 %.
+
+## Against the proposal's expectations
+
+1. *"The relative profit loss increases dramatically under tight yard capacity"*: **supported**,
+   and gradually: about 8 % → 24 % → 84 % (published → 80 % → 60 %, mixed).
+2. *"…and is smaller for mixed blocking than for a single policy"*: **half supported.**
+   Mixed loses less than intree at every capacity level, but inseparable loses least everywhere.
+   The policy gap is largest at 80 % (24.1 / 30.2 / 20.5 %) and nearly vanishes at 60 %.
+
+## Do the conclusions depend on the open decisions?
+
+(P0 − Pε)/P0 at the common highest ε, mixed / intree / inseparable, %:
+
+| Capacity | fractional | **fractional + tracks (RQ1)** | whole | whole + tracks | fractional + tracks, station |
+|---|---|---|---|---|---|
+| published | 8 / 9 / 6 | **8 / 9 / 6** | 13 / 15 / 12 | 8 / 10 / 7 | 0 / 0 / 0 |
+| 100 % | 10 / 11 / 8 | **9 / 10 / 7** | 17 / 18 / 14 | 12 / 13 / 10 | 0 / 0 / 0 |
+| 80 % | 28 / 31 / 22 | **24 / 30 / 21** | 34 / 36 / 28 | 21 / 23 / 20 | 0 / 0 / 1 |
+| 60 % | 64 / 70 / 64 | **84 / 86 / 83** | 127 / 135 / 81 | 76 / 77 / 73 | 19 / 19 / 19 |
+
+- **With peak scaling, both conclusions hold in all four settings** (trains and track limit
+  do not change them). Inseparable ≤ mixed ≤ intree everywhere; the closest case is whole
+  trains + tracks at 80 % (21.3 / 23.2 / 20.1 %).
+- **The 60 % numbers are not robust** (64 % to 127 %). The common highest ε is usually the
+  right end of the 60 % curve, where the curve is steepest, so small changes move the number a
+  lot. Use 80 % to compare policies; report 60 % as "close to the ceiling".
+- **Station scaling + track limit behaves very differently.** Even "100 %" cannot carry the
+  reference plan: S_min falls to 24 % (published: 36 %) and S_max from 54 % to 25 / 18 / 11 %
+  at 100 / 80 / 60 %. Likely cause: station scaling gives every yard exactly its reference
+  throughput, and tracks = floor(capacity / 76) then bind before the capacity does. The zeros
+  in that column only mean the common ε lies below the other levels' S_min. This also affects
+  RQ1 if the team chooses station scaling with the track limit.
+
+## Caveats
+
+- Six small networks (8–10 stations); the proposal asks for a medium network.
+- Many curves end with negative profit: the last points of service cost more than the whole profit.
+- Base demand only; demand is synthetic; costs and revenues in the base paper's CNY units.
+
+## Questions for the team (Wednesday)
+
+1. Track limit in the main results (Decision 6)? RQ3 follows RQ1, now on.
+2. Fractional or whole trains (Decision 5)? RQ3 is at base demand and tight capacity, where
+   whole and fractional trains are known to disagree; the table above is the check.
+3. Peak or station scaling (Decision 3)? Station scaling together with the track limit makes
+   even the 100 % level infeasible for the reference plan: intended?
+4. The proposal defines 100 % as "no limit"; RQ1 uses "published". On the small networks they
+   are identical (checked); OK to state this in the report?
+5. The proposal says an elastic capacity belt replaces hard limits if the base model has them;
+   we use hard limits (Decision 1). Explain in the report?
+6. RQ3 on the German network: time limit per run (Decision 4)?
+7. How to merge `rq3-nier` (collaborator access and a PR?), and who updates the RQ3 part of
+   the README; keep `rq3_experiments.py`?
+
+## Next
+
+Run `rq3_relative_loss.py` on `german_V19_D80_seed1..3` (check first whether published
+capacities bind there), then write the RQ3 section of the report.
