@@ -33,6 +33,7 @@ A value without a source is left blank, not guessed.
 | `greedy.py` | Greedy heuristic for stage 2 (Algorithm 2 of the base paper), used by `two_stage.py` |
 | `rq2_experiments.py` | RQ2: exact model against the two-stage methods on all generated networks; saves tables and figures |
 | `rq3_experiments.py` | RQ3: traces the profit–service Pareto frontier with epsilon constraints |
+| `check_rq3_ceilings.py` | RQ3 check: solves the largest share of demand that can be served directly, with and without yard limits |
 
 
 ## How to run
@@ -166,13 +167,34 @@ Profit advantage of the mixed policy over the intree policy, mean of the six ins
 - Share of the inseparable policy's advantage over intree that mixed captures (pooled over
   the six instances): 79 % at base demand and published capacities, falling to 46 % at 60 %
   capacity; at +50 % demand it rises from 57 % to 77 % as capacity tightens.
-- The inseparable policy stays ahead of mixed (on average 1.9 % at base demand and 8.8 % at
+- Mixed earns less than inseparable (on average 1.9 % less at base demand and 8.8 % less at
   +50 % with published capacities), and that gap narrows as capacity tightens.
 - Reclassifications per served car: the mean falls as capacity tightens (0.55 to 0.46 at base
   demand), but this is not general. From published to 60 % capacity they fall in four of the six
   networks and rise in two (seeds 1 and 5), at every demand level.
 - At the published capacities no station of the paper's case is more than 32 % used, so the
   capacity constraints (6) and (7) are not active in the paper's own example.
+
+### Whole trains as a check on the small networks (preliminary)
+
+`results/rq1_runs_integer.csv` (no track limit): 216 runs, all optimal in at most 4.2 s. Mixed over
+intree, mean of the six networks:
+
+| Capacity level | Base demand | +25 % demand | +50 % demand |
+|---|---|---|---|
+| published | 2.5 % | 3.8 % | 8.3 % |
+| 100 % | 2.5 % | 3.9 % | 7.8 % |
+| 80 % | 2.9 % | 3.7 % | 6.9 % |
+| 60 % | 0.7 % | 3.8 % | 7.2 % |
+
+- At published capacities the two settings agree (2.5 / 3.8 / 8.3 % against 2.9 / 4.2 / 8.4 %), and
+  the advantage grows with demand in both.
+- **At base demand and tight capacity they do not agree:** 2.9 % against 0.8 % at 80 %; the share
+  mixed captures (pooled) is 98 % against 52 % at 80 % and 92 % against 46 % at 60 %. The fall to
+  46 % reported above therefore holds for fractional trains only.
+- The scaled levels use each setting's own reference plan, so only the published level compares
+  the same capacities. There, whole trains cost 14 % of the profit at base demand (4.7 % on the
+  German network) and trains are 88 % full.
 
 ### Track limit (preliminary)
 
@@ -219,7 +241,9 @@ GRB_LICENSE_FILE=/path/to/gurobi.lic python rq3_experiments.py
 Following walkthrough Step 4, the script compares all three policies at 100% and 60%
 capacity on six instances. For each case it samples five feasible `eps` targets, maximises
 profit subject to the minimum service requirement, and plots profit against achieved service.
-The baseline produces 180 optimal runs, a feasible-`eps` table and three figures in `results/`.
+Each train setting gives 180 optimal runs, a feasible-`eps` table and three figures in `results/`:
+fractional trains (`INTEGER_TRAINS = False`, the main results, Decision 5) with the suffix
+`_fractional`, whole trains without a suffix.
 An optional track-limit sensitivity is available with `TRACK_LIMIT = True`; it estimates
 track counts from capacity, so those `_tracks` results rely on an assumption rather than
 sourced track data.
@@ -228,29 +252,35 @@ sourced track data.
 
 The ε-constraint traces the profit–service frontier: for each policy and capacity level the
 script finds the largest feasible demand share and samples five `eps` targets up to it,
-maximising profit for each. Mean over the six instances, whole trains, peak-scaled capacity:
+maximising profit for each. Largest feasible share of demand served (the "service ceiling"),
+mean over the six instances, peak-scaled capacity:
 
-| Capacity level | Mixed | Intree | Inseparable |
-|---|---|---|---|
-| 100 % | 46.7 % | 45.5 % | 47.8 % |
-| 60 % | 38.2 % | 38.1 % | 38.4 % |
+| Trains | Capacity level | Mixed | Intree | Inseparable |
+|---|---|---|---|---|
+| fractional (main) | 100 % | 47.2 % | 46.1 % | 48.0 % |
+| | 60 % | 38.2 % | 38.1 % | 38.4 % |
+| whole (check) | 100 % | 46.7 % | 45.5 % | 47.8 % |
+| | 60 % | 38.2 % | 38.1 % | 38.4 % |
 
-Largest feasible share of demand served (the "service ceiling"), mean over the six instances.
+The bisection stops up to 0.33 percentage points (pp) below the true ceiling
+(`check_rq3_ceilings.py`, 108 runs, all optimal), so smaller differences in this table mean nothing.
 
-- **Policy separates the frontier only at full capacity.** The service ceiling is highest for
-  inseparable and lowest for intree. In the paper's 8-station case the gap is 7.9 percentage
-  points (inseparable 86.1 % against intree 78.2 %).
-- **Tight capacity erases the policy difference.** At 60 % capacity the inseparable–intree
-  ceiling gap collapses from 2.3 pp to 0.3 pp (mean over six instances). In three of the six
-  instances the three policies share the exact same profit-maximising service level, and in the
-  paper's case all three ceilings fall to the same 71.1 %. When the yards are the bottleneck the
-  blocking policy stops mattering — the same mechanism as RQ1, where tight capacity is absorbed
-  by rejecting demand and leaves the policy no room to act.
-- **Service is expensive.** Serving one percentage point more demand costs about 207–219k
-  CNY/day at full capacity and 303–323k at 60 % capacity (mean linear slope of the frontier).
-- **The model serves little demand at maximum profit.** At 100 % capacity the profit-maximising
-  solution serves only 12.9–72.6 % of demand (mean 33.4 %): most shipments are unprofitable to
-  carry, so a low service level reflects rejection of loss-making demand, not scarce capacity.
+- **Tight capacity removes most of the policy difference, in both settings.** The exact gap between
+  the inseparable and intree ceilings is 4.0 pp without yard limits, 1.9 pp (fractional) or 2.2 pp
+  (whole) at 100 % capacity and 0.3-0.4 pp at 60 %. When the yards are the bottleneck, the policy
+  matters little for how much can be served. In the paper's case all three ceilings are then equal.
+- **Half of the demand cannot be carried at all.** Even without yard limits and with all costs at
+  zero, only 51 % (mixed) can be served. What remains as a limit are missing connections, maximal
+  frequencies (a shipment cannot be split), time limits and the blocking rule. Of the demand, the
+  profit-maximising plan (mixed, 100 % capacity, fractional) serves 36 %; 11 % could be served but
+  does not pay, 4 % is lost to the yard limits and 49 % is out of reach. With whole trains: 34, 13,
+  4 and 49 %. An earlier version of this page put the low service down to unprofitable demand;
+  that is wrong for most of it.
+- **Serving more is expensive, but the cost does not clearly depend on capacity.** One pp more demand
+  costs 225-236k CNY/day at 100 % and 221-238k at 60 % capacity (fractional, mean linear slope of the
+  frontier; the frontier is curved, the last points cost most). The whole-trains means (207-219k against 303-323k) suggested a much higher cost at
+  60 %, but they come from one network, seed 2, where the slope is fitted over only 2 pp; the medians
+  go the other way (183-208k against 118-129k).
 
 ## German network
 
@@ -332,7 +362,6 @@ A blank cell means the source gives no value.
 |---|---|
 | RQ2: sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
 | Track limit: tighten tracks alone, at fixed capacity | `rq1_experiments.py`, `set_tracks()` |
-| Rerun RQ1 and RQ2 with whole trains | setting `INTEGER_TRAINS` |
 | RQ2 and RQ3 on the German network | add `german_V19_D80_seed1..3` to the experiment scripts |
 | German network: real demand instead of the synthetic one | Destatis GENESIS 46131, then `build_german_instance.py` |
 | German network: German train classes, costs and waiting times | sources still to find (now the base paper's values) |
@@ -346,8 +375,10 @@ A blank cell means the source gives no value.
 3. **To confirm in the team:** the capacity-level definition (`"peak"` or `"station"`) and
    demand growth as extra shipments, both described under RQ1 experiments.
 4. **Open:** time limit per run and how the MIP gap is reported.
-5. **Open:** whole or fractional trains. Whole trains solve in seconds on the small networks, but
-   mostly not within 120 s on the German one. RQ3 uses whole trains (`INTEGER_TRAINS = True`), RQ1 and
-   RQ2 fractional; all three should use the same before the report.
+5. **Provisional, until the consultation with the professor and the team's agreement:** fractional
+   trains for the main results of RQ1-RQ3, as in the base paper; whole trains as a check at base
+   demand. Reason: whole trains solve in seconds on the small networks, but mostly not within 120 s
+   on the German one, while all fractional runs are proven optimal. Known weakness: on the small
+   networks the two settings disagree at base demand and tight capacity (RQ1, whole-trains check).
 6. **Open:** the track limit in RQ1. `rq1_experiments.py` now runs with `TRACK_LIMIT = True` by
    default, and tracks tighten together with capacity; separating the two effects is still to do.

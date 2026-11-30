@@ -9,7 +9,8 @@ policies at 100% and 60% peak-scaled yard capacity. It records each pair's
 profit-maximising service level, estimates its largest feasible epsilon, and
 evaluates five targets across that active range. Results
 are written to results/rq3_runs.csv, results/rq3_feasible_eps.csv, and three
-figures showing actual service, epsilon, and achieved-versus-required service.
+figures showing actual service, epsilon, and achieved-versus-required service
+(fractional trains: same names with the suffix _fractional).
 """
 from pathlib import Path
 import math
@@ -44,11 +45,13 @@ TRACK_LIMIT = False
 CARS_PER_TRACK = 200
 TRACKS_SOURCE = "capacity"  # same rule as rq1_experiments.py: "capacity" = recomputed from each
                             # scenario's capacity; "data" = the tracks column of nodes.csv
-OUTPUT_SUFFIX = "_tracks" if TRACK_LIMIT else ""
 
-# Use whole trains for realistic operating plans. Change this after the team
-# agrees on the train-frequency assumption (Walkthrough Next Step 1).
-INTEGER_TRAINS = True
+# False = fractional trains per day as in the base paper: the provisional choice for the main
+# results of all three RQs (README, Decision 5). True = whole trains, kept as a check.
+INTEGER_TRAINS = False
+
+# Result files without "_fractional" are the whole-trains runs.
+OUTPUT_SUFFIX = ("" if INTEGER_TRAINS else "_fractional") + ("_tracks" if TRACK_LIMIT else "")
 EPS_POINTS = 5
 MAX_EPS_BISECTIONS = 8
 TIME_LIMIT = 600
