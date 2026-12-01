@@ -1,18 +1,46 @@
-"""RQ3: map the trade-off between operator profit and demand served.
-
-Run from the repository root with::
+"""RQ3: relative profit loss (P0 - P_eps) / P0 on a common epsilon grid.
 
     python rq3_experiments.py
 
-For each of the six existing instances, this script compares the three blocking
-policies at 100% and 60% peak-scaled yard capacity. It records each pair's
-profit-maximising service level, estimates its largest feasible epsilon, and
-evaluates five targets across that active range. Results
-are written to results/rq3_runs.csv, results/rq3_feasible_eps.csv, and three
-figures showing actual service, epsilon, and achieved-versus-required service
-(fractional trains: same names with the suffix _fractional).
+The proposal measures the profit-service trade-off by the relative profit loss
+(P0 - P_eps) / P0 and expects it to grow under tight yard capacity and to be smaller for the
+mixed policy than for a single policy. Every curve of an instance is solved on the same grid
+of eps values (one percentage point apart), so curves can be compared point by point.
+
+For every instance, capacity level and policy (one "curve"):
+  1. P0, S_min  maximise profit without eps: the left end of the curve
+  2. S_max      the largest share of demand that can be served at all: the right end
+                (same trick as check_rq3_ceilings.py: all costs 0, revenue = cars)
+  3. P_eps      maximise profit with "served >= eps x total demand" for every grid eps in
+                [S_min, S_max]; for eps <= S_min the constraint is not binding, so P_eps = P0
+
+Two losses are reported for every point:
+  loss_own = (P0 - P_eps) / P0          the proposal's measure; P0 of the same curve: the pure
+                                        price of serving more
+  loss_ref = (P0_ref - P_eps) / P0_ref  P0_ref = mixed policy at published capacities: also
+                                        counts what the capacity level and the policy cost
+
+RQ3 builds on RQ1, so the capacity levels, their names and their definition are taken from
+rq1_experiments.py (CAPACITY_LEVELS, set_capacity, level_name): "published" keeps the
+capacities of the data; 1.0, 0.8 and 0.6 scale them from the mixed policy's plan at published
+capacities. On the six small networks the published capacities never bind anywhere on the RQ3
+curves (at most 50 % used), so "published" gives the same results as no yard limit at all.
+
+Settings: by default the same as rq1_experiments.py (trains, track limit, capacity scaling),
+so RQ3 always matches RQ1's main results. To prepare the other settings the team may choose:
+
+    python rq3_experiments.py --trains whole      # whole trains instead of fractional
+    python rq3_experiments.py --tracks off        # no track limit
+    python rq3_experiments.py --scaling station   # capacity scaled per station
+    python rq3_experiments.py --network german    # German network, set up as rq1_german.py
+
+Outputs (results/, the suffix names the setting, e.g. _fractional_tracks_peak):
+  rq3_runs.csv               one row per curve and eps
+  rq3_curves.csv             one row per curve: P0, S_min, S_max
+  rq3_frontiers.png          one row per instance, one panel per capacity level
+  rq3_summary.png            mean loss_own and loss_ref at the highest eps every curve reaches
 """
-from pathlib import Path
+import argparse
 import math
 
 import matplotlib.pyplot as plt
@@ -20,384 +48,282 @@ from matplotlib.ticker import PercentFormatter
 import numpy as np
 import pandas as pd
 
+import rq1_experiments as rq1
 from model import solve
-from read_data import CARS_PER_TRACK_DAY, read_data, tracks_from_capacity
+from read_data import read_data
 
 
 # ---- experiment settings ----
-DATA = Path(__file__).parent / "data" / "instances"
-RESULTS = Path(__file__).parent / "results"
-
-INSTANCES = ["xin2025_example"] + [
-    "random_V10_S80_D40_seed" + str(seed) for seed in [1, 2, 3, 4, 5]
-]
-POLICIES = ["mixed", "intree", "inseparable"]
-
-# Following the Walkthrough suggestion, compare a full and a tight capacity.
-# "peak" preserves station capacity ratios and makes the busiest station full
-# at 100%, matching rq1_experiments.py's default definition.
-CAPACITY_LEVELS = [1.0, 0.6]
-CAPACITY_REFERENCE = "peak"
-
-# Optional Step 2 sensitivity. The walkthrough's Step 4 baseline does not
-# require a track limit; set True to also use estimated track counts.
-TRACK_LIMIT = False
-CARS_PER_TRACK = 200
-TRACKS_SOURCE = "capacity"  # same rule as rq1_experiments.py: "capacity" = recomputed from each
-                            # scenario's capacity; "data" = the tracks column of nodes.csv
-
-# False = fractional trains per day as in the base paper: the provisional choice for the main
-# results of all three RQs (README, Decision 5). True = whole trains, kept as a check.
-INTEGER_TRAINS = False
-
-# Result files without "_fractional" are the whole-trains runs.
-OUTPUT_SUFFIX = ("" if INTEGER_TRAINS else "_fractional") + ("_tracks" if TRACK_LIMIT else "")
-EPS_POINTS = 5
-MAX_EPS_BISECTIONS = 8
+INSTANCES = rq1.INSTANCES          # the paper's case and five random networks, as in RQ1
+POLICIES = rq1.POLICIES            # mixed, intree, inseparable
+# The same levels as RQ1: "published", 1.0, 0.8, 0.6 ("none" = no yard limit can be added)
+CAPACITY_LEVELS = rq1.CAPACITY_LEVELS
+# Taken from RQ1 (can be changed on the command line, see main()):
+INTEGER_TRAINS = rq1.INTEGER_TRAINS        # README, Decision 5
+TRACK_LIMIT = rq1.TRACK_LIMIT              # README, Decision 6; tracks from rq1.set_tracks()
+# capacity scaling "peak" or "station" (README, Decision 3): rq1.CAPACITY_REFERENCE
+GRID_STEP = 0.01                   # one percentage point between eps values
 TIME_LIMIT = 600
+TOLERANCE = 1e-6                   # solve the right end at S_max - TOLERANCE to avoid round-off
 
+
+GERMAN = ["german_V19_D80_seed" + str(seed) for seed in [1, 2, 3]]
+NETWORK = "small"
+
+
+def suffix():
+    """Names the setting in the result files, e.g. _fractional_tracks_peak (_german_... for Germany)."""
+    return ("_german" if NETWORK == "german" else "") + ("_whole" if INTEGER_TRAINS else "_fractional") \
+        + ("_tracks" if TRACK_LIMIT else "") + "_" + rq1.CAPACITY_REFERENCE
 COLOUR = {"mixed": "#2a78d6", "intree": "#eb6834", "inseparable": "#1baf7a"}
-LINESTYLE = {1.0: "-", 0.6: "--"}
-MARKER = {1.0: "o", 0.6: "s"}
+MARKER = {"mixed": "o", "intree": "s", "inseparable": "^"}
 
 
-def set_capacity(data, reference, level):
-    """Return a copy with capacities scaled using the RQ1 peak definition."""
-    # Work with a shallow copy and replace only the two dictionaries used here.
+def level_name(level):
+    """The RQ1 name of a capacity level: "published", "100 %", "80 %", "60 %"."""
+    return "no yard limit" if level == "none" else rq1.level_name(level)
+
+
+def run(data, policy, eps=None):
+    """Maximise profit; eps = minimum share of demand (in cars) that must be served.
+    The track limit applies when it is switched on and the scenario has track counts."""
+    return solve(data, policy=policy, eps=eps, integer_trains=INTEGER_TRAINS, time_limit=TIME_LIMIT,
+                 track_limit=TRACK_LIMIT and bool(data.get("tracks")))
+
+
+def without_yard_limits(data):
     scenario = dict(data)
-    scenario["classification_capacity"] = dict(data["classification_capacity"])
-    scenario["sorting_capacity"] = dict(data["sorting_capacity"])
-
-    if CAPACITY_REFERENCE != "peak":
-        raise ValueError("This RQ3 script currently uses CAPACITY_REFERENCE='peak'.")
-
-    peak = max(
-        max(
-            reference["classified"][v] / data["classification_capacity"][v],
-            reference["sorted"][v] / data["sorting_capacity"][v],
-        )
-        for v in data["stations"]
-    )
-    for v in data["stations"]:
-        scenario["classification_capacity"][v] = (
-            level * peak * data["classification_capacity"][v]
-        )
-        scenario["sorting_capacity"][v] = (
-            level * peak * data["sorting_capacity"][v]
-        )
+    scenario["classification_capacity"] = {}
+    scenario["sorting_capacity"] = {}
+    scenario["tracks"] = {}
     return scenario
 
 
-def set_track_limits(data):
-    """Attach track counts with the same rule as rq1_experiments.set_tracks()."""
-    scenario = dict(data)
-    if TRACKS_SOURCE == "capacity":
-        scenario["tracks"] = {
-            station: tracks_from_capacity(data["classification_capacity"][station])
-            for station in data["stations"] if station in data["classification_capacity"]
-        }
-    else:
-        scenario["tracks"] = dict(data.get("tracks", {}))
+def scenario_for(data, reference, level):
+    """The instance at one capacity level, exactly as in RQ1 (rq1.set_capacity, rq1.set_tracks)."""
+    if level == "none":
+        return without_yard_limits(data)
+    scenario = rq1.set_capacity(data, reference, level)
+    if TRACK_LIMIT:
+        scenario = rq1.set_tracks(scenario)
     return scenario
 
 
-def has_solution(data, policy, eps):
-    """Return the solve result; a time-limited incumbent still proves feasibility."""
-    result = solve(
-        data,
-        policy=policy,
-        eps=eps,
-        integer_trains=INTEGER_TRAINS,
-        time_limit=TIME_LIMIT,
-        track_limit=TRACK_LIMIT and bool(data.get("tracks")),
-        cars_per_track=CARS_PER_TRACK,
-    )
-    return result, result.get("status") != "no solution"
+def cars_only(data):
+    """Same network with all costs 0 and revenue = cars: maximising profit = maximising service."""
+    free = dict(data)
+    free["car_cost"] = {p: 0 for p in data["car_cost"]}
+    free["train_cost"] = {s: 0 for s in data["train_cost"]}
+    free["revenue"] = dict(data["volume"])
+    return free
 
 
-def max_feasible_eps(data, policy, known_feasible_eps=0.0):
-    """Estimate the largest feasible served-demand share by bisection."""
-    result, feasible = has_solution(data, policy, 1.0)
-    if feasible:
-        return 1.0
-
-    result, feasible = has_solution(data, policy, known_feasible_eps)
-    if not feasible:
-        raise RuntimeError(
-            f"Even eps=0 has no solution for policy={policy}; status={result.get('status')}"
-        )
-
-    low, high = known_feasible_eps, 1.0
-    for _ in range(MAX_EPS_BISECTIONS):
-        middle = (low + high) / 2
-        _, feasible = has_solution(data, policy, middle)
-        if feasible:
-            low = middle
-        else:
-            high = middle
-    return low
+def share(result):
+    return result["demand_served"] / result["total_demand"]
 
 
-def run_experiments():
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    run_rows = []
-    feasible_rows = []
+def run_instance(instance):
+    """Solve all curves of one instance on a common eps grid."""
+    base = read_data(rq1.DATA / instance)
+    free = cars_only(base)
+    # capacity levels are scaled from this plan; as in RQ1 it is solved without a track limit
+    reference = solve(base, policy="mixed", integer_trains=INTEGER_TRAINS, time_limit=TIME_LIMIT)
 
-    for instance in INSTANCES:
-        print(f"\n=== {instance} ===", flush=True)
-        base = read_data(DATA / instance)
-        reference, feasible = has_solution(base, "mixed", 0.0)
-        if not feasible:
-            raise RuntimeError(f"Could not solve the reference case for {instance}.")
+    # Steps 1 and 2: both ends of every curve
+    curves = []
+    for level in CAPACITY_LEVELS:
+        scenario = scenario_for(base, reference, level)
+        free_scenario = scenario_for(free, reference, level)
+        for policy in POLICIES:
+            left = run(scenario, policy)
+            ceiling = run(free_scenario, policy)
+            curves.append({"instance": instance, "capacity_level": level, "policy": policy,
+                           "P0": left["profit"], "S_min": share(left), "S_max": share(ceiling),
+                           "status_P0": left["status"], "status_S_max": ceiling["status"],
+                           "scenario": scenario})
+    p0_ref = next(c["P0"] for c in curves if c["capacity_level"] == CAPACITY_LEVELS[0] and c["policy"] == "mixed")
 
-        capacities = {}
-        for level in CAPACITY_LEVELS:
-            scenario = set_capacity(base, reference, level)
-            if TRACK_LIMIT:
-                scenario = set_track_limits(scenario)
-            capacities[level] = scenario
+    # Step 3: the common grid, from the lowest S_min to the highest S_max of this instance
+    low = math.floor(min(c["S_min"] for c in curves) / GRID_STEP) * GRID_STEP
+    high = max(c["S_max"] for c in curves)
+    grid = np.round(np.arange(low, high + GRID_STEP / 2, GRID_STEP), 6)
 
-        maxima = {}
-        baseline_service = {}
-        for level, scenario in capacities.items():
+    rows = []
+    for c in curves:
+        # grid points inside the curve, plus both ends so that every curve is drawn in full
+        points = [("grid", e) for e in grid if e <= c["S_max"] + TOLERANCE]
+        points += [("S_min", c["S_min"]), ("S_max", c["S_max"] - TOLERANCE)]
+        for kind, eps in points:
+            if eps <= c["S_min"]:
+                # constraint not binding: the profit-maximising plan already serves eps
+                profit, served, status = c["P0"], c["S_min"], "not binding"
+            else:
+                result = run(c["scenario"], c["policy"], eps=float(eps))
+                if result["status"] == "no solution":
+                    continue  # just above S_max after rounding
+                profit, served, status = result["profit"], share(result), result["status"]
+            rows.append({"instance": instance, "capacity_level": c["capacity_level"],
+                         "policy": c["policy"], "point": kind, "eps": float(eps),
+                         "service_level": served, "profit": profit, "status": status,
+                         "P0": c["P0"], "P0_ref": p0_ref,
+                         "loss_own": (c["P0"] - profit) / c["P0"],
+                         "loss_ref": (p0_ref - profit) / p0_ref})
+        print(f"{instance}: {level_name(c['capacity_level'])}, {c['policy']}: "
+              f"S_min={c['S_min']:.1%}, S_max={c['S_max']:.1%}", flush=True)
+
+    for c in curves:
+        del c["scenario"]
+        c["P0_ref"] = p0_ref
+    return rows, curves
+
+
+def plot_frontiers(runs, path):
+    """One row per instance, one panel per capacity level; profit as % of P0_ref."""
+    instances = list(dict.fromkeys(runs["instance"]))
+    figure, axes = plt.subplots(len(instances), len(CAPACITY_LEVELS), squeeze=False,
+                                figsize=(4.2 * len(CAPACITY_LEVELS), 3.0 * len(instances)),
+                                sharex="row", sharey="row", facecolor="white")
+    for r, instance in enumerate(instances):
+        for col, level in enumerate(CAPACITY_LEVELS):
+            axis = axes[r, col]
             for policy in POLICIES:
-                baseline, baseline_feasible = has_solution(scenario, policy, 0.0)
-                if not baseline_feasible:
-                    raise RuntimeError(
-                        f"Could not solve baseline for {instance}, capacity={level}, policy={policy}."
-                    )
-                baseline_share = (
-                    baseline["demand_served"] / baseline["total_demand"]
-                    if baseline["total_demand"]
-                    else 0.0
-                )
-                baseline_service[level, policy] = baseline_share
-                maximum = max_feasible_eps(scenario, policy, baseline_share)
-                maximum = max(maximum, baseline_share)
-                maxima[level, policy] = maximum
-                feasible_rows.append(
-                    {
-                        "instance": instance,
-                        "capacity_level": level,
-                        "policy": policy,
-                        "profit_max_service_level": baseline_share,
-                        "max_feasible_eps_estimate": maximum,
-                        "integer_trains": INTEGER_TRAINS,
-                        "max_eps_bisections": MAX_EPS_BISECTIONS,
-                        "track_limit": TRACK_LIMIT,
-                        "cars_per_track": CARS_PER_TRACK,
-                        "cars_per_track_day_assumption": CARS_PER_TRACK_DAY,
-                    }
-                )
-                print(
-                    f"max feasible service share: capacity={level:.0%}, "
-                    f"policy={policy}, eps≈{maximum:.3f}",
-                    flush=True,
-                )
-
-        for level, scenario in capacities.items():
-            for policy in POLICIES:
-                # Start at the profit-maximising solution's service level so
-                # epsilon constraints are active across the sampled range.
-                epsilon_values = np.linspace(
-                    baseline_service[level, policy],
-                    maxima[level, policy],
-                    EPS_POINTS,
-                )
-                for eps in epsilon_values:
-                    result, feasible = has_solution(scenario, policy, float(eps))
-                    row = {
-                        "instance": instance,
-                        "capacity_level": level,
-                        "policy": policy,
-                        "eps_requested": float(eps),
-                        "profit_max_service_level": baseline_service[level, policy],
-                        "max_feasible_eps_estimate": maxima[level, policy],
-                        "integer_trains": INTEGER_TRAINS,
-                        "track_limit": TRACK_LIMIT,
-                        "status": result.get("status", "no solution"),
-                        "feasible": feasible,
-                    }
-                    if feasible:
-                        row.update(
-                            {
-                                "profit": result["profit"],
-                                "demand_served_cars": result["demand_served"],
-                                "total_demand_cars": result["total_demand"],
-                                "service_level": (
-                                    result["demand_served"] / result["total_demand"]
-                                    if result["total_demand"]
-                                    else 0.0
-                                ),
-                                "demands_accepted": len(result["accepted"]),
-                                "demands_total": len(scenario["demands"]),
-                                "total_cost": result["total_cost"],
-                                "runtime_s": result["runtime"],
-                                "gap": result["gap"],
-                                "peak_track_utilisation": max(
-                                    (result["tracks_used"].get(v, 0) / scenario["tracks"][v]
-                                     for v in scenario.get("tracks", {}) if scenario["tracks"][v] > 0),
-                                    default=0.0,
-                                ),
-                            }
-                        )
-                    else:
-                        row.update(
-                            {
-                                "profit": np.nan,
-                                "demand_served_cars": np.nan,
-                                "total_demand_cars": result.get("total_demand", np.nan),
-                                "service_level": np.nan,
-                                "demands_accepted": np.nan,
-                                "demands_total": len(scenario["demands"]),
-                                "total_cost": np.nan,
-                                "runtime_s": result.get("runtime", np.nan),
-                                "gap": np.nan,
-                            }
-                        )
-                    run_rows.append(row)
-                    print(
-                        f"run: capacity={level:.0%}, policy={policy}, "
-                        f"eps={eps:.3f}, status={row['status']}, "
-                        f"profit={row['profit']}",
-                        flush=True,
-                    )
-
-    runs = pd.DataFrame(run_rows)
-    feasible = pd.DataFrame(feasible_rows)
-    runs_path = RESULTS / f"rq3_runs{OUTPUT_SUFFIX}.csv"
-    feasible_path = RESULTS / f"rq3_feasible_eps{OUTPUT_SUFFIX}.csv"
-    runs.to_csv(runs_path, index=False)
-    feasible.to_csv(feasible_path, index=False)
-    make_figure(runs)
-    print(f"\nSaved {len(runs)} RQ3 runs to {runs_path}")
-    print(f"Saved feasible epsilon estimates to {feasible_path}")
-    for stem in ["rq3_profit_vs_service_level", "rq3_profit_vs_epsilon", "rq3_epsilon_vs_achieved_service"]:
-        print(f"Saved figure to {RESULTS / f'{stem}{OUTPUT_SUFFIX}.png'}")
-
-    print_summary(runs, feasible)
+                part = runs[(runs["instance"] == instance) & (runs["capacity_level"] == level)
+                            & (runs["policy"] == policy)]
+                # draw the curve from its left end S_min to its right end S_max
+                part = part[(part["status"] != "not binding") | (part["point"] == "S_min")]
+                part = part.sort_values("service_level")
+                axis.plot(part["service_level"], part["profit"] / part["P0_ref"],
+                          color=COLOUR[policy], marker=MARKER[policy], markersize=5,
+                          linewidth=2, markeredgecolor="white", markeredgewidth=0.8,
+                          linestyle="--" if policy == "mixed" else "-",
+                          zorder=3 if policy == "mixed" else 2, label=policy)
+            axis.set_title(f"{instance.replace('random_V10_S80_D40_', '')}, {level_name(level)}",
+                           loc="left", fontsize=10)
+            axis.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+            axis.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+            axis.grid(color="#e1e0d9", linewidth=0.8)
+            axis.spines[["top", "right"]].set_visible(False)
+            if r == len(instances) - 1:
+                axis.set_xlabel("Share of demand served")
+            if col == 0:
+                axis.set_ylabel("Profit, % of P0_ref")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="lower center", ncol=3, frameon=False)
+    figure.suptitle("RQ3: profit–service frontiers (P0_ref = mixed policy, published capacities)",
+                    x=0.01, ha="left")
+    figure.tight_layout(rect=(0, 0.03, 1, 0.98))
+    figure.savefig(path, dpi=150)
+    plt.close(figure)
 
 
-def make_figure(runs):
-    """Plot actual trade-offs and make epsilon requirements visible."""
-    for x_column, y_column, filename, title, x_label, y_label in [
-        ("service_level", "profit", "rq3_profit_vs_service_level.png",
-         "RQ3: ε-constraint approximation of the profit–service Pareto frontier",
-         "Achieved share of demand served", "Profit (CNY/day)"),
-        ("eps_requested", "profit", "rq3_profit_vs_epsilon.png",
-         "RQ3 auxiliary: Profit response to the ε requirement",
-         "ε minimum service requirement", "Profit (CNY/day)"),
-        ("eps_requested", "service_level", "rq3_epsilon_vs_achieved_service.png",
-         "RQ3 auxiliary: Achieved service versus the ε requirement",
-         "ε minimum service requirement", "Achieved share of demand served"),
+def common_top(runs, curves):
+    """For each instance: loss at the highest grid eps that every curve can reach."""
+    rows = []
+    for instance, part in runs[runs["point"] == "grid"].groupby("instance"):
+        reach = curves[curves["instance"] == instance]["S_max"].min()
+        eps_top = part[part["eps"] <= reach + TOLERANCE]["eps"].max()
+        rows.append(part[np.isclose(part["eps"], eps_top)])
+    return pd.concat(rows)
+
+
+def plot_summary(top, path):
+    """Two panels: the proposal's loss_own and the common-base loss_ref."""
+    figure, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True, facecolor="white")
+    width = 0.25
+    labels = [level_name(l) for l in CAPACITY_LEVELS]
+    for axis, column, title in [
+        (axes[0], "loss_own", "(P0 − P_eps) / P0, P0 of each curve (proposal)"),
+        (axes[1], "loss_ref", "(P0_ref − P_eps) / P0_ref, P0_ref = mixed, published"),
     ]:
-        independent_axes = filename == "rq3_epsilon_vs_achieved_service.png"
-        figure, axes = plt.subplots(
-            2, 3, figsize=(14, 8), sharex=not independent_axes,
-            sharey=not independent_axes, facecolor="#fcfcfb"
-        )
-        axes = axes.flatten()
-        for axis, instance in zip(axes, INSTANCES):
-            part_instance = runs[runs["instance"] == instance]
-            for level in CAPACITY_LEVELS:
-                for policy in POLICIES:
-                    part = part_instance[
-                        (part_instance["capacity_level"] == level)
-                        & (part_instance["policy"] == policy)
-                        & part_instance["feasible"]
-                    ].sort_values("eps_requested")
-                    if part.empty:
-                        continue
-                    axis.plot(
-                        part[x_column], part[y_column],
-                        color=COLOUR[policy], linestyle=LINESTYLE[level],
-                        marker=MARKER[level], linewidth=1.8, markersize=5,
-                        label=f"{policy}, {level:.0%} capacity",
-                    )
-            axis.set_title(instance.replace("random_V10_S80_D40_", ""), loc="left", fontsize=10)
-            axis.set_xlabel(x_label)
-            axis.set_ylabel(y_label)
-            axis.xaxis.set_major_formatter(PercentFormatter(1.0))
-            if y_column == "service_level":
-                axis.yaxis.set_major_formatter(PercentFormatter(1.0))
-            axis.grid(axis="both", color="#e1e0d9", linewidth=0.8)
-            axis.set_facecolor("#fcfcfb")
-            axis.spines["top"].set_visible(False)
-            axis.spines["right"].set_visible(False)
-            if filename == "rq3_epsilon_vs_achieved_service.png":
-                upper = min(1.0, max(part_instance[x_column].max(), part_instance[y_column].max()) * 1.05)
-                axis.plot([0, upper], [0, upper], color="#777777", linestyle=":", linewidth=1,
-                          label="actual service = ε")
-                axis.set_xlim(0, upper)
-                axis.set_ylim(0, upper)
-        handles, labels = axes[0].get_legend_handles_labels()
-        figure.legend(handles, labels, loc="lower center", ncol=3, frameon=False)
-        figure.suptitle(title, x=0.03, ha="left")
-        figure.tight_layout(rect=(0, 0.08, 1, 0.95))
-        figure.savefig(RESULTS / f"{filename[:-4]}{OUTPUT_SUFFIX}.png", dpi=160, facecolor="#fcfcfb")
-        plt.close(figure)
+        mean = top.pivot_table(index="capacity_level", columns="policy", values=column, sort=False)
+        for k, policy in enumerate(POLICIES):
+            x = np.arange(len(CAPACITY_LEVELS)) + (k - 1) * width
+            values = [mean.loc[level, policy] for level in CAPACITY_LEVELS]
+            axis.bar(x, values, width - 0.03, color=COLOUR[policy], label=policy)
+            for xi, v in zip(x, values):
+                axis.text(xi, v, f"{v:.0%}", ha="center", va="bottom", fontsize=8, color="#52514e")
+        axis.set_xticks(np.arange(len(CAPACITY_LEVELS)), labels, fontsize=9)
+        axis.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        axis.set_title(title, loc="left", fontsize=10)
+        axis.grid(axis="y", color="#e1e0d9", linewidth=0.8)
+        axis.set_axisbelow(True)
+        axis.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("Relative profit loss")
+    axes[0].legend(frameon=False, ncol=3, loc="upper left")
+    figure.suptitle("RQ3: profit loss at the highest service level every case of an instance can "
+                    "reach (mean of the instances)", x=0.01, ha="left", fontsize=11)
+    figure.tight_layout()
+    figure.savefig(path, dpi=150)
+    plt.close(figure)
 
 
-def print_summary(runs, feasible):
-    """Print RQ3's headline numbers after a run.
+def print_summary(curves, top):
+    order = lambda table: table.reindex(CAPACITY_LEVELS)[POLICIES]
+    print("\n=== RQ3 relative profit loss: mean of the instances ===")
+    print("\nLeft end S_min and right end S_max of the curves (share of demand served):")
+    print((100 * order(curves.pivot_table(index="capacity_level", columns="policy",
+                                          values="S_min", sort=False))).round(1).to_string())
+    print((100 * order(curves.pivot_table(index="capacity_level", columns="policy",
+                                          values="S_max", sort=False))).round(1).to_string())
+    curves = curves.assign(capacity_cost=(curves["P0_ref"] - curves["P0"]) / curves["P0_ref"])
+    print("\nProfit lost without any service requirement, (P0_ref - P0) / P0_ref (%):")
+    print((100 * order(curves.pivot_table(index="capacity_level", columns="policy",
+                                          values="capacity_cost", sort=False))).round(1).to_string())
+    print("\nAt the highest eps every curve of the instance reaches (eps per instance: "
+          + ", ".join(f"{e:.0%}" for e in top.groupby("instance")["eps"].first()) + "):")
+    for column, name in [("loss_own", "loss_own = (P0 - P_eps) / P0, the proposal's measure"),
+                         ("loss_ref", "loss_ref = (P0_ref - P_eps) / P0_ref")]:
+        print(f"  {name} (%):")
+        print((100 * order(top.pivot_table(index="capacity_level", columns="policy",
+                                           values=column, sort=False))).round(1).to_string())
 
-    Three numbers answer "how does the profit-service trade-off change with
-    capacity and policy": the service ceiling (largest feasible demand share),
-    the gap between the inseparable and intree ceilings, and the cost of
-    service (profit lost per extra percentage point of demand served).
-    """
-    instances = sorted(feasible["instance"].unique())
 
-    print("\n=== RQ3 summary ===", flush=True)
+def main():
+    global INTEGER_TRAINS, TRACK_LIMIT, INSTANCES, NETWORK, TIME_LIMIT, GRID_STEP
+    parser = argparse.ArgumentParser(description="RQ3 relative profit loss. Defaults: as in RQ1.")
+    parser.add_argument("--trains", choices=["fractional", "whole"],
+                        default="whole" if INTEGER_TRAINS else "fractional")
+    parser.add_argument("--tracks", choices=["on", "off"], default="on" if TRACK_LIMIT else "off")
+    parser.add_argument("--scaling", choices=["peak", "station"], default=rq1.CAPACITY_REFERENCE)
+    parser.add_argument("--network", choices=["small", "german"], default="small",
+                        help="german: as rq1_german.py, real track counts fixed at every level, 120 s")
+    parser.add_argument("--grid", type=float, default=GRID_STEP, help="eps step (0.01 = 1 pp)")
+    args = parser.parse_args()
+    NETWORK = args.network
+    GRID_STEP = args.grid
+    if NETWORK == "german":
+        INSTANCES = GERMAN
+        rq1.TRACKS_SOURCE = "data"   # the Bundestag track counts, as in rq1_german.py
+        TIME_LIMIT = 120             # as in rq1_german.py
+    INTEGER_TRAINS = args.trains == "whole"
+    TRACK_LIMIT = args.tracks == "on"
+    rq1.CAPACITY_REFERENCE = args.scaling   # rq1.set_capacity reads this setting
+    tag = suffix()
+    print(f"Setting: {NETWORK} network, {args.trains} trains, track limit {args.tracks}, "
+          f"{args.scaling} scaling, eps step {GRID_STEP}", flush=True)
 
-    print(
-        "Service ceiling (max feasible share of demand served), "
-        f"mean over {len(instances)} instances:",
-        flush=True,
-    )
-    for level in CAPACITY_LEVELS:
-        parts = []
-        for policy in POLICIES:
-            part = feasible[
-                (feasible["capacity_level"] == level) & (feasible["policy"] == policy)
-            ]["max_feasible_eps_estimate"]
-            parts.append(f"{policy}={part.mean():.1%}" if len(part) else f"{policy}=n/a")
-        print(f"  capacity {level:.0%}:  " + "   ".join(parts), flush=True)
+    rq1.RESULTS.mkdir(parents=True, exist_ok=True)
+    all_rows, all_curves = [], []
+    for instance in INSTANCES:
+        rows, curves = run_instance(instance)
+        all_rows += rows
+        all_curves += curves
+    setting = {"network": NETWORK, "trains": args.trains, "track_limit": args.tracks,
+               "scaling": args.scaling}
+    runs = pd.DataFrame(all_rows).assign(**setting)
+    curves = pd.DataFrame(all_curves).assign(**setting)
 
-    print("\nService-ceiling gap (inseparable - intree), mean over instances:", flush=True)
-    for level in CAPACITY_LEVELS:
-        by_policy = feasible[feasible["capacity_level"] == level].pivot(
-            index="instance", columns="policy", values="max_feasible_eps_estimate"
-        )
-        gap = by_policy.get("inseparable", pd.Series(dtype=float)) - by_policy.get(
-            "intree", pd.Series(dtype=float)
-        )
-        per = ", ".join(f"{g:+.1%}" for g in gap)
-        print(f"  capacity {level:.0%}:  {gap.mean():+.2%}  (per instance: {per})", flush=True)
+    runs.to_csv(rq1.RESULTS / f"rq3_runs{tag}.csv", index=False)
+    curves.to_csv(rq1.RESULTS / f"rq3_curves{tag}.csv", index=False)
+    top = common_top(runs, curves)
+    plot_frontiers(runs, rq1.RESULTS / f"rq3_frontiers{tag}.png")
+    plot_summary(top, rq1.RESULTS / f"rq3_summary{tag}.png")
+    print_summary(curves, top)
 
-    print(
-        "\nCost of service (profit lost per +1 percentage point of demand served, "
-        "CNY/day, mean over instances):",
-        flush=True,
-    )
-    for level in CAPACITY_LEVELS:
-        parts = []
-        for policy in POLICIES:
-            slopes = []
-            for instance in instances:
-                part = runs[
-                    (runs["instance"] == instance)
-                    & (runs["capacity_level"] == level)
-                    & (runs["policy"] == policy)
-                    & runs["feasible"]
-                ].sort_values("service_level")
-                if len(part) >= 2:
-                    slope, _ = np.polyfit(part["service_level"], part["profit"], 1)
-                    slopes.append(slope / 100.0)  # per +1 percentage point
-            parts.append(f"{policy}={np.mean(slopes):,.0f}" if slopes else f"{policy}=n/a")
-        print(f"  capacity {level:.0%}:  " + "   ".join(parts), flush=True)
-    print(flush=True)
+    solved = runs[runs["status"] != "not binding"]
+    print(f"\n{len(solved)} eps runs, not proven optimal: {int((solved['status'] != 'optimal').sum())}")
+    print(f"Saved results/rq3_*{tag}.csv and .png")
 
 
 if __name__ == "__main__":
-    run_experiments()
+    main()

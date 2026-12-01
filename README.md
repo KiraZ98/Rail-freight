@@ -34,9 +34,8 @@ A value without a source is left blank, not guessed.
 | `compare_tracks.py` | RQ1 runs without and with the track limit, side by side |
 | `greedy.py` | Greedy heuristic for stage 2 (Algorithm 2 of the base paper), used by `two_stage.py` |
 | `rq2_experiments.py` | RQ2: exact model against the two-stage methods on all generated networks; saves tables and figures |
-| `rq3_experiments.py` | RQ3: traces the profit–service Pareto frontier with epsilon constraints |
-| `rq3_relative_loss.py` | RQ3: relative profit loss (P0 − Pε)/P0 on a common ε grid, small networks or German network |
-| `rq3_compare_settings.py` | RQ3: the relative losses of all settings (small networks) side by side |
+| `rq3_experiments.py` | RQ3: profit–service frontier with the ε-constraint and the relative profit loss (P0 − Pε)/P0, same settings as RQ1 |
+| `rq3_compare_settings.py` | RQ3: compares the relative profit loss across train, track and scaling settings |
 | `rq3_equal_steps.py` | RQ3: relative profit loss for the same extra service on every curve |
 | `check_rq3_ceilings.py` | RQ3 check: solves the largest share of demand that can be served directly, with and without yard limits |
 
@@ -53,7 +52,6 @@ python generate_instance.py
 python rq2_experiments.py
 python build_german_instance.py   # after data/german/build_distances.py
 python rq3_experiments.py
-python rq3_relative_loss.py
 python rq3_equal_steps.py
 ```
 
@@ -280,55 +278,84 @@ Mixed policy, fractional trains, Gurobi with 600 s per call; means over 3-5 netw
 - On a laptop the exact model is limited by **memory** (x variables = services x demands), not
   by time: A and B are skipped above `MAX_EXACT_X` = 300,000 x variables.
 
-## RQ3 trade-off
+## RQ3 experiments
 
-```bash
-GRB_LICENSE_FILE=/path/to/gurobi.lic python rq3_experiments.py
-```
+`rq3_experiments.py` keeps profit maximisation as the objective and adds
+served ≥ ε × total demand (ε-constraint). For every instance, capacity level and policy it solves
+both ends of the profit–service curve and every ε of one common grid between them, and writes
+`results/rq3_runs<setting>.csv`, `rq3_curves<setting>.csv` and two figures (`rq3_frontiers`, `rq3_summary`). The
+settings are taken from `rq1_experiments.py`, so RQ3 always matches RQ1; `--trains`, `--tracks`,
+`--scaling` and `--network german` select others. An earlier version of this
+script (five ε per curve at 100 % and 60 % only, its own settings) was replaced by this one.
 
-Following walkthrough Step 4, the script compares all three policies at 100% and 60%
-capacity on six instances. For each case it samples five feasible `eps` targets, maximises
-profit subject to the minimum service requirement, and plots profit against achieved service.
-Each train setting gives 180 optimal runs, a feasible-`eps` table and three figures in `results/`:
-fractional trains (`INTEGER_TRAINS = False`, the main results, Decision 5) with the suffix
-`_fractional`, whole trains without a suffix.
-An optional track-limit sensitivity is available with `TRACK_LIMIT = True`; it estimates
-track counts from capacity, so those `_tracks` results rely on an assumption rather than
-sourced track data.
+How the curves are defined:
 
-### First results (preliminary): profit against demand served
+- **Left end:** maximise profit without ε → profit P0 and the share of demand it serves, S_min.
+- **Right end:** the largest share of demand that can be served at all, S_max (all costs 0,
+  revenue = cars). `check_rq3_ceilings.py` solves it separately, without the track limit, as a
+  check; both agree for the settings without the track limit.
+- **Grid:** ε one percentage point (pp) apart, the same for every curve of an instance, so curves
+  can be compared at the same ε. For ε ≤ S_min the constraint does not bind and Pε = P0.
+- **Metric:** relative profit loss (P0 − Pε)/P0 with the curve's own P0 (the proposal's measure),
+  taken at the highest ε that every curve of an instance reaches.
 
-The ε-constraint traces the profit–service frontier: for each policy and capacity level the
-script finds the largest feasible demand share and samples five `eps` targets up to it,
-maximising profit for each. Largest feasible share of demand served (the "service ceiling"),
-mean over the six instances, peak-scaled capacity:
+### First results (preliminary): the paper's case and five random instances
 
-| Trains | Capacity level | Mixed | Intree | Inseparable |
-|---|---|---|---|---|
-| fractional (main) | 100 % | 47.2 % | 46.1 % | 48.0 % |
-| | 60 % | 38.2 % | 38.1 % | 38.4 % |
-| whole (check) | 100 % | 46.7 % | 45.5 % | 47.8 % |
-| | 60 % | 38.2 % | 38.1 % | 38.4 % |
+`rq3_experiments.py` with RQ1's setting (fractional trains, track limit, peak scaling): 889 ε
+runs, all optimal. Relative profit loss (P0 − Pε)/P0, mean of the six instances, at the highest
+ε every curve reaches (37, 15, 42, 29, 35 and 65 %):
 
-The bisection stops up to 0.33 percentage points (pp) below the true ceiling
-(`check_rq3_ceilings.py`, 108 runs, all optimal), so smaller differences in this table mean nothing.
+| Capacity level | Mixed | Intree | Inseparable |
+|---|---|---|---|
+| published | 7.9 % | 8.7 % | 6.0 % |
+| 100 % | 8.7 % | 9.7 % | 7.0 % |
+| 80 % | 24.1 % | 30.2 % | 20.5 % |
+| 60 % | 83.8 % | 85.7 % | 83.3 % |
 
-- **Tight capacity removes most of the policy difference, in both settings.** The exact gap between
-  the inseparable and intree ceilings is 4.0 pp without yard limits, 1.9 pp (fractional) or 2.2 pp
-  (whole) at 100 % capacity and 0.3-0.4 pp at 60 %. When the yards are the bottleneck, the policy
-  matters little for how much can be served. In the paper's case all three ceilings are then equal.
-- **Half of the demand cannot be carried at all.** Even without yard limits and with all costs at
-  zero, only 51 % (mixed) can be served. What remains as a limit are missing connections, maximal
-  frequencies (a shipment cannot be split), time limits and the blocking rule. Of the demand, the
-  profit-maximising plan (mixed, 100 % capacity, fractional) serves 36 %; 11 % could be served but
-  does not pay, 4 % is lost to the yard limits and 49 % is out of reach. With whole trains: 34, 13,
-  4 and 49 %. An earlier version of this page put the low service down to unprofitable demand;
-  that is wrong for most of it.
-- **Serving more is expensive, but the cost does not clearly depend on capacity.** One pp more demand
-  costs 225-236k CNY/day at 100 % and 221-238k at 60 % capacity (fractional, mean linear slope of the
-  frontier; the frontier is curved, the last points cost most). The whole-trains means (207-219k against 303-323k) suggested a much higher cost at
-  60 %, but they come from one network, seed 2, where the slope is fitted over only 2 pp; the medians
-  go the other way (183-208k against 118-129k).
+- **The loss grows as capacity tightens**, gradually: 8 % → 24 % → 84 % for mixed.
+- On average inseparable loses least and intree most at every capacity level. The gap between the
+  policies is largest at 80 % and nearly gone at 60 %.
+- **Per network the policies mostly tie.** At every capacity level mixed loses less than intree in
+  two of the six networks and the same in the other four; inseparable loses less than mixed in two
+  or three and the same in the rest. Mixed never loses more than intree, and inseparable never more
+  than mixed. Which networks differ changes with the level, and one network can drive the mean: at
+  80 % the mean gap of mixed over intree (6.1 pp) comes almost all from seed 2 (35.7 % against
+  71.3 %). Medians, mixed / intree / inseparable: 5.4 / 6.3 / 5.2 % at published, 6.8 / 7.7 / 6.8 %
+  at 100 %, 28.6 / 29.1 / 22.9 % at 80 %, 59.8 / 60.6 / 58.5 % at 60 %. The 60 % means (about
+  84 %) are pulled up by seed 5 (198 %) and seed 2 (111 %).
+- Tight capacity narrows the curves: S_min falls from 36.4 % to 28.9 % and S_max from 47.0 % to
+  37.9 % (mixed, 100 % against 60 %). Without any service requirement, mixed already loses 7.5 %
+  of its profit at 80 % and 15.5 % at 60 % (against published capacities).
+- **About half of the demand is outside the trade-off.** Of the demand (mixed, 100 %), 36.4 % is
+  served at maximum profit, 10.6 % could be served but does not pay, 4.1 % is lost to the yard
+  limits and 48.9 % cannot be carried at all (missing connections, maximal frequencies, time
+  limits, blocking rule). At 60 %: 28.9 / 9.0 / 13.2 / 48.9 %. The ε-constraint can only move the
+  second share; tight yards take demand mainly from the first.
+- Published capacities never bind on any RQ3 curve (at most 50 % used), so "published" gives the
+  same results as no yard limit at all.
+- Many curves end with negative profit: the last points of service cost more than the whole profit.
+- Base demand only, six networks of 8-10 stations, synthetic demand.
+
+### Other settings as a check on the small networks (preliminary)
+
+`rq3_compare_settings.py`: 4,284 ε runs over five settings, all optimal. Relative profit loss of
+mixed at the same ε as above, mean of the six networks:
+
+| Capacity level | fractional | fractional + tracks (RQ1) | whole | whole + tracks | fractional + tracks, station |
+|---|---|---|---|---|---|
+| published | 8 % | 8 % | 13 % | 8 % | 0 % |
+| 100 % | 10 % | 9 % | 17 % | 12 % | 0 % |
+| 80 % | 28 % | 24 % | 34 % | 21 % | 0 % |
+| 60 % | 64 % | 84 % | 127 % | 76 % | 19 % |
+
+- With peak scaling the loss grows as capacity tightens and inseparable ≤ mixed ≤ intree holds in
+  all four settings; the closest case is whole trains + tracks at 80 % (21.3 / 23.2 / 20.1 %).
+- **The 60 % values are not robust** (64-127 %): the common ε is usually the right end of the 60 %
+  curve, where the curve is steepest. Policies are better compared at 80 %.
+- **Station scaling with the track limit** makes even 100 % too tight for the reference plan:
+  S_min 24 % and S_max 25 / 18 / 11 % at 100 / 80 / 60 %, probably because tracks =
+  floor(capacity / 76) bind before the capacity does. The zeros only mean the common ε lies below
+  those curves' S_min. This would affect RQ1 too (Decisions 3 and 6).
 
 ## German network
 
@@ -389,6 +416,31 @@ capacity level. Profit advantage of mixed over intree, mean of the three demand 
   full, and far more cars change trains (0.66 against 0.17 per car at base demand).
 - The slight growth of the advantage under tight capacity (fractional trains) can be neither
   confirmed nor refuted with these runs. They need more time, or fewer scenarios.
+
+### RQ3 on the German network (preliminary)
+
+`rq3_experiments.py --network german --grid 0.005`, set up as `rq1_german.py`: fractional
+trains, real track counts fixed at every capacity level, 120 s per run, ε 0.5 pp apart. 227 ε runs,
+all optimal. The common ε lies below most curves' S_min here, so the loss is taken at each curve's
+own S_max. Relative profit loss, mean of the three demand sets:
+
+| Capacity level | Mixed | Intree | Inseparable |
+|---|---|---|---|
+| published | 0.1 % | 0.1 % | 0.1 % |
+| 100 % | 0.1 % | 0.1 % | 0.1 % |
+| 80 % | 1.9 % | 2.0 % | 1.9 % |
+| 60 % | 3.5 % | 3.5 % | 3.5 % |
+
+- **Almost no trade-off:** the profit-maximising plan already serves 90-97 % of the demand and the
+  ε range is only 2-3 pp wide (small networks: 9-17 pp). The synthetic demand is almost all
+  profitable; real demand (Destatis 46131) or lower revenues would test the trade-off properly.
+- Tight capacity mainly moves the whole range to the left (S_max 99.3 → 96.9 → 93.0 % at
+  published / 80 % / 60 %).
+- Mixed and inseparable give identical curves; intree serves about 0.3 pp less at P0 and earns
+  about 0.7 % less, but has the same loss at the right end.
+- Published capacities are not the same as no yard limit here: the real track counts already bind
+  (seed 1: S_min 96.9 % against 98.2 % without any yard limit).
+- One network with three demand sets, so these are not three independent networks.
 
 ## Data format
 
@@ -466,64 +518,3 @@ A blank cell means the source gives no value.
 | Single vs. mixed policy | intree and inseparable vs. mixed | - |
 | RQ3: ε range, about five thresholds, 100 % and 60 % | done, plus 80 % and a 1 pp grid | medium network (see above) |
 | Reclassifications, yard use, load factor, time, MIP gap | done; load factor only with whole trains | Decision 5 |
-
-## RQ3 relative profit loss (Nier, preliminary)
-
-`rq3_relative_loss.py` computes the proposal's measure (P0 − Pε)/P0 on one common ε grid per
-instance, with exact right ends S_max. It takes capacity levels, scaling, track rule and train
-setting from `rq1_experiments.py`, so RQ3 follows RQ1; `--trains`, `--tracks`, `--scaling` and
-`--network german` select other settings. `rq3_compare_settings.py` compares the settings.
-Details, all tables and the commands: `results/rq3_relative_loss_notes.md`.
-
-### Summary
-
-**Small networks** (six instances, RQ1's setting: fractional, track limit, peak). Loss at the highest ε
-every curve reaches, mean, mixed / intree / inseparable: published 8 / 9 / 6 %, 80 % 24 / 30 / 21 %,
-60 % 84 / 86 / 83 % (medians for mixed: 5, 29 and 60 %).
-
-- **Expectation 1 (the loss increases dramatically under tight capacity) holds at the proposal's
-  measure,** the loss at a common ε, in all four peak-scaled settings (fractional / whole trains,
-  track limit on / off). How strong it is depends on the comparison point: it asks for 0.8 pp more service than the
-  profit-maximising plan at published capacities, but 4.9 pp at 80 % and 8.3 pp at 60 % (mixed).
-  `rq3_equal_steps.py` (200 runs, all optimal) asks the same extra service of every curve; loss of
-  the mixed policy, median (mean):
-
-  | Extra service | Networks | published | 100 % | 80 % | 60 % |
-  |---|---|---|---|---|---|
-  | +2 pp | 6 | 1.4 % (2.5) | 3.3 % (4.2) | 1.0 % (5.8) | 4.2 % (18.1) |
-  | +4 pp | 4 | 4.1 % (4.1) | 6.0 % (9.3) | 6.2 % (7.9) | 8.0 % (26.7) |
-  | +6 pp | 3 | 12.7 % (13.1) | 14.0 % (15.8) | 18.4 % (18.4) | 16.7 % (19.7) |
-
-  At 60 % the loss is higher than at published capacities in 5 of 6, 4 of 4 and 3 of 3 networks, but
-  the rise is sharp in only two of them (seed 2: 7 to 83 % at +2 pp; seed 4: 2 to 85 % at +4 pp).
-  In the other networks it is about 10 pp at most.
-- **Expectation 2 (mixed loses less than a single policy) half holds, on average.** At the common ε
-  mixed loses less than intree on average and inseparable loses least. Network by network, mixed and
-  intree differ in 2 of 6 at every level and tie in the other 4; mixed is never worse. The large
-  average gap at 80 % is almost only seed 2 (36 against 71 %).
-- Published capacities never bind on any RQ3 curve (≤ 50 % used), so "published" equals the
-  proposal's "100 % (no limit)".
-
-**German network** (three seeds, set up as `rq1_german.py`): almost no trade-off. The
-profit-maximising plan already serves 90–97 % of the demand (means; single seeds 86–99 %), the ε
-range is 2.5–2.9 pp wide on average (0–6.5 pp by seed), and serving everything possible costs
-0.1 / 1.9 / 3.5 % of the profit at published / 80 % / 60 % on average, at most 4.9 % for one seed.
-Mixed and inseparable are identical; intree has the same loss. Published equals no limit here too:
-the maximal profit, the service at that point and the largest share that can be served (mixed
-policy) are identical with the real track counts, without them and without any yard limit (all
-three seeds).
-
-### Open issues
-
-1. **The 60 % numbers at the common ε are not robust** (64–127 % across settings on the small
-   networks): the comparison point sits at the steep end of the 60 % curves. The 80 % numbers are
-   steadier, but there the gap between mixed and intree comes mostly from one network (seed 2).
-2. **Station scaling with the track limit** makes even the 100 % level too tight for the
-   reference plan (S_max 25 % instead of 47 %). Intended? RQ1's results use peak scaling and are
-   not affected; it matters if the team chooses station scaling (Decisions 3 and 6).
-3. **Synthetic German demand is almost all profitable**, so RQ3 shows little there. Real demand
-   (Destatis 46131) or lower revenues would test the trade-off properly.
-4. **Different comparison points**: common highest ε on the small networks, each curve's own
-   S_max on the German network (the common ε lies below most S_min there).
-5. Still open from the Decisions above: track limit (6), whole or fractional trains (5), peak or
-   station (3), and the proposal's elastic capacity belt (1).
