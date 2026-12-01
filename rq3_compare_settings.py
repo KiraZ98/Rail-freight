@@ -2,8 +2,8 @@
 
     python rq3_compare_settings.py
 
-Reads every results/rq3_relative_loss_runs_<setting>.csv written by rq3_relative_loss.py and
-puts the headline numbers of all settings side by side:
+Reads every results/rq3_relative_loss_runs_<setting>.csv of the six small networks written by
+rq3_relative_loss.py and puts the headline numbers of all settings side by side:
   - loss_own = (P0 - P_eps) / P0 at the highest eps every curve of an instance reaches,
     mean of the instances (the proposal's measure)
   - S_max, the largest share of demand that can be served, mean of the instances
@@ -25,6 +25,8 @@ def level(value):
 def main():
     tables = []
     for path in sorted(RESULTS.glob("rq3_relative_loss_runs_*.csv")):
+        if "_german_" in path.name:
+            continue  # other network, other comparison point (see rq3_relative_loss_notes.md)
         runs = pd.read_csv(path)
         curves = pd.read_csv(path.with_name(path.name.replace("_runs_", "_curves_")))
         for table in (runs, curves):
