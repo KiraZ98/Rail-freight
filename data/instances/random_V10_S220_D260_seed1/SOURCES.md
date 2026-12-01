@@ -25,6 +25,10 @@ Distance is the Euclidean distance between the stations.
 
 Choices of ours, where the paper gives no detail:
 
+- Size: the paper has ten stations only, with 80-220 services and 40 fewer to 40 more demands than
+  services. For the 12-20 stations of our proposal no source gives numbers of services and demands.
+  Ours: 20 services per station for 12 and 15 stations (the paper has 8-22), 25 for 20 stations
+  (above the paper's range), and as many demands as services.
 - No service (origin, destination, class) and no demand (origin, destination, category) appears twice.
 - Volumes, capacities and maximal frequencies are whole numbers; time parameters have two decimals.
 - The mileage of a service is the distance rounded to whole km; train cost and revenue are rounded to whole CNY.

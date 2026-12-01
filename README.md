@@ -23,7 +23,7 @@ A value without a source is left blank, not guessed.
 | `data/instances/xin2025_example/` | 8-station case of the base paper (Tables 10-12 and its services file) |
 | `data/instances/xin2022_example/` | 5-station example of Xin (2022), Tables 4-8 |
 | `data/instances/random_V10_S80_D40_seed1..5/` | Five random instances: 10 stations, 80 services, 40 demands |
-| `data/instances/random_V10_S220_D260_*`, `random_V15_*`, `random_V20_*` | Larger random instances for RQ2, three seeds per size |
+| `data/instances/random_V10_S220_D260_*`, `random_V12_*`, `random_V15_*`, `random_V20_*` | Larger random instances, five seeds per size. The base paper has ten stations only; the sizes beyond that are our choice (`SOURCES.md`) |
 | `data/german/` | German yard data (Bundestag Drucksache 19/26856), yard coordinates, rail distances and the distance script |
 | `rq1_elastic.py` | RQ1 with elastic yard capacity (penalty above the limit), small networks |
 | `rq1_german.py` | RQ1 grid on the German network, with fractional or whole trains and the real track counts |
@@ -268,6 +268,10 @@ Mixed policy, fractional trains, Gurobi with 600 s per call; means over 3-5 netw
 | 20 / 500 / 500 | 15.5 s | 9.8 s | 0.76 s | 4.6 % | 12.8 % |
 
 - The exact model solves every network up to 20 stations to optimality in at most ~16 s.
+- **These results use seeds 1-3 (seeds 1-5 for 10 / 80 / 40) and one computer.** Seeds 4 and 5 and the
+  12-station networks are new (1 December) and not in the table. On another computer the exact model
+  takes 3-5 times as long (up to 78 s at 20 stations), so RQ2 has to be rerun as a whole on one
+  machine; the profits do not depend on it.
 - The decomposition alone (B) is only 1.3-1.6x faster; in the base paper (Table 8) it saves even
   less, about 1.5 % of the time. The speed comes from the greedy stage 2: C is 14-20x faster, and
   more so on larger networks.
@@ -405,8 +409,8 @@ A blank cell means the source gives no value.
 | Item | Source to use |
 |---|---|
 | RQ1 (German network), RQ2 and RQ3 with the elastic capacity belt (Decision 1) | option `penalty` of `solve`; penalty value and unit still to settle |
-| RQ1 and RQ3 on networks with 12-20 stations, 5 demand sets per size (proposal) | `generate_instance.py` |
-| RQ2: 12 stations, sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
+| RQ1 and RQ3 on the networks with 12-20 stations (proposal) | generated; add them to `INSTANCES`. The published capacities bind there, see Decision 3 |
+| RQ2: rerun with the 12-station networks and 5 seeds per size, on one computer; sizes between 20 stations and the memory limit | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
 | Track limit: tighten tracks alone, at fixed capacity | `rq1_experiments.py`, `set_tracks()` |
 | RQ2 on the German network | add `german_V19_D80_seed1..3` to `rq2_experiments.py` |
 | German network: real demand instead of the synthetic one (optional, the proposal says synthetic) | Destatis GENESIS 46131, then `build_german_instance.py` |
@@ -426,7 +430,10 @@ A blank cell means the source gives no value.
    "80 % and 60 % of the yard throughput in the unconstrained solution"; read literally, that is
    `"station"`, while the results use `"peak"`. Its "100 % (no limit)" is our `published` level:
    solved without any yard limit, profit and service are the same (RQ1, 81 runs: every demand level,
-   six small networks and the German one; largest profit difference 0.006 %).
+   six small networks and the German one; largest profit difference 0.006 %). **Not on the networks
+   with 12-20 stations:** without limits at least one yard lies above its published capacity in 7 of
+   15 (up to 1.5 times), which costs up to 0.9 % of the profit (mixed, base demand). There, "no
+   limit" and the reference plan have to be solved without yard limits.
 4. **Open:** time limit per run and how the MIP gap is reported.
 5. **Provisional, until the consultation with the professor and the team's agreement:** fractional
    trains for the main results of RQ1-RQ3, as in the base paper; whole trains as a check at base
@@ -449,7 +456,7 @@ A blank cell means the source gives no value.
 | Proposal | Here | Open |
 |---|---|---|
 | 5-6 yard example to validate by hand | Xin (2022), 5 stations, exact | - |
-| Artificial networks, 12-20 nodes, 5 demand sets per size | RQ1 and RQ3: 8-10 stations; RQ2: 10, 15 and 20, with 3 sets on the larger sizes | 12-20 nodes in RQ1 and RQ3, 5 sets |
+| Artificial networks, 12-20 nodes, 5 demand sets per size | networks with 12, 15 and 20 stations, 5 each (each seed is a new network with its demand); RQ1 and RQ3 so far on 8-10 stations, RQ2 on 10, 15 and 20 with 3 sets on the larger sizes | RQ1-RQ3 on the new networks |
 | German network, 15-20 yards, synthetic demand | 19 yards, 3 demand sets | RQ2 |
 | Service classes 160/20, 120/30, 80/50 | same | source: the base paper; the Xin (2022) example has five classes |
 | 100 % (no limit), 80 %, 60 % of yard throughput | published (= no limit), 100 %, 80 %, 60 %, peak-scaled | Decision 3 |

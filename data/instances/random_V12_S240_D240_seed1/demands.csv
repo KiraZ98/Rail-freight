@@ -1,0 +1,241 @@
+id,origin,destination,category,cars_per_day,time_limit_h,revenue
+d001,1,2,Petroleum,54,,426864
+d002,1,2,Cotton,61,,733958
+d003,1,2,Chemical fertilizer,69,,654561
+d004,1,3,Cotton,179,,1428228
+d005,1,4,Petroleum,134,,136163
+d006,1,5,Petroleum,120,,582465
+d007,1,5,Metal Ore,189,,898452
+d008,1,5,Building material,77,,289529
+d009,1,5,Machinery,183,,1201036
+d010,1,6,Vegetable,143,10.93,851933
+d011,1,8,Wood,157,,1688979
+d012,1,9,Petroleum,101,,572644
+d013,1,10,Coke,45,,120478
+d014,1,12,Cotton,67,,371853
+d015,1,12,Chemical fertilizer,85,,491656
+d016,1,12,Fruit,67,14.52,642698
+d017,2,1,Cotton,181,,1693506
+d018,2,1,Machinery,170,,1223262
+d019,2,3,Vegetable,160,13.53,1227947
+d020,2,4,Coke,111,,1335015
+d021,2,5,Metal Ore,64,,268679
+d022,2,5,Chemical fertilizer,49,,187074
+d023,2,6,Grain,188,,2083894
+d024,2,6,Vegetable,149,30.71,2626211
+d025,2,8,Coal,187,,47185
+d026,2,8,Machinery,68,,37105
+d027,2,9,Cotton,42,,270880
+d028,2,9,Machinery,36,,267051
+d029,2,10,Coke,113,,1151266
+d030,2,10,Grain,193,,2271994
+d031,2,10,Vegetable,30,29.42,546954
+d032,2,12,Grain,184,,1385995
+d033,2,12,Vegetable,18,16.86,157076
+d034,3,2,Building material,102,,234988
+d035,3,2,Fruit,26,13.53,231955
+d036,3,4,Cotton,12,,57105
+d037,3,5,Grain,153,,533788
+d038,3,5,Vegetable,193,10.35,1070456
+d039,3,5,Fruit,9,10.35,54230
+d040,3,6,Grain,136,,1130246
+d041,3,6,Chemical product,157,,996205
+d042,3,6,Machinery,170,,968545
+d043,3,7,Metal Ore,31,,136963
+d044,3,7,Machinery,45,,150551
+d045,3,8,Coal,103,,172052
+d046,3,9,Vegetable,116,23.72,1549036
+d047,3,11,Petroleum,44,,195848
+d048,3,11,Building material,61,,188847
+d049,3,11,Cotton,119,,604957
+d050,3,12,Petroleum,100,,223738
+d051,3,12,Metal Ore,184,,504281
+d052,3,12,Cotton,128,,447743
+d053,3,12,Vegetable,55,10.12,370370
+d054,4,1,Wood,12,,12324
+d055,4,2,Metal Ore,2,,19174
+d056,4,6,Fruit,82,8.89,472593
+d057,4,7,Coke,149,,652912
+d058,4,8,Coal,51,,192342
+d059,4,8,Petroleum,195,,1351410
+d060,4,8,Grain,8,,70373
+d061,4,9,Coke,38,,343625
+d062,4,9,Vegetable,139,21.44,1518135
+d063,4,10,Coal,98,,115142
+d064,4,10,Chemical fertilizer,21,,65897
+d065,4,11,Petroleum,78,,421703
+d066,4,11,Cotton,10,,62930
+d067,4,11,Chemical fertilizer,135,,1046365
+d068,4,12,Coal,11,,22299
+d069,4,12,Wood,200,,650364
+d070,4,12,Chemical product,24,,88795
+d071,5,1,Chemical product,128,,956948
+d072,5,1,Vegetable,191,19.33,2017492
+d073,5,2,Machinery,50,,189533
+d074,5,3,Cotton,100,,321388
+d075,5,3,Chemical product,69,,310920
+d076,5,4,Machinery,165,,810667
+d077,5,4,Fruit,63,16.45,528514
+d078,5,6,Coal,152,,427310
+d079,5,6,Petroleum,110,,617295
+d080,5,7,Coal,144,,472248
+d081,5,8,Fruit,16,10.62,110580
+d082,5,9,Metal Ore,141,,551234
+d083,5,10,Fruit,52,16.86,542412
+d084,5,11,Grain,138,,1317544
+d085,5,12,Machinery,170,,197209
+d086,6,1,Coal,69,,124158
+d087,6,1,Coke,185,,881677
+d088,6,1,Fruit,19,10.93,112565
+d089,6,2,Coke,25,,242214
+d090,6,2,Metal Ore,53,,557548
+d091,6,2,Chemical fertilizer,12,,110955
+d092,6,4,Vegetable,24,8.89,139157
+d093,6,5,Wood,132,,936045
+d094,6,5,Grain,95,,715940
+d095,6,5,Chemical fertilizer,81,,522042
+d096,6,7,Metal Ore,137,,207375
+d097,6,7,Building material,171,,165573
+d098,6,7,Grain,102,,291454
+d099,6,8,Building material,115,,499710
+d100,6,9,Coal,135,,543984
+d101,6,9,Cotton,65,,718040
+d102,6,9,Vegetable,22,29.59,358183
+d103,6,10,Building material,99,,261561
+d104,6,10,Machinery,67,,307470
+d105,6,11,Petroleum,34,,89067
+d106,6,11,Building material,98,,233792
+d107,6,11,Wood,174,,619432
+d108,6,11,Machinery,109,,406805
+d109,7,1,Coke,129,,777426
+d110,7,1,Cotton,85,,532315
+d111,7,2,Petroleum,131,,1006882
+d112,7,2,Coke,150,,1507208
+d113,7,2,Fruit,34,27.61,571510
+d114,7,3,Coke,115,,599732
+d115,7,3,Vegetable,144,14.09,1257662
+d116,7,4,Coal,149,,315455
+d117,7,4,Petroleum,138,,365984
+d118,7,4,Chemical fertilizer,75,,394164
+d119,7,4,Chemical product,52,,236144
+d120,7,5,Petroleum,134,,645209
+d121,7,5,Building material,105,,374130
+d122,7,5,Machinery,148,,717512
+d123,7,8,Chemical product,77,,840756
+d124,7,8,Machinery,167,,1268246
+d125,7,9,Cotton,107,,1021519
+d126,7,12,Building material,91,,256783
+d127,7,12,Vegetable,192,16.93,2030938
+d128,8,1,Building material,129,,559560
+d129,8,1,Cotton,32,,269983
+d130,8,1,Chemical fertilizer,187,,1878291
+d131,8,1,Fruit,84,29.45,1473107
+d132,8,2,Machinery,116,,76680
+d133,8,3,Metal Ore,123,,451572
+d134,8,3,Vegetable,94,12.47,767091
+d135,8,4,Wood,98,,963598
+d136,8,4,Grain,21,,267884
+d137,8,5,Petroleum,15,,34000
+d138,8,5,Wood,135,,476355
+d139,8,6,Cotton,65,,706137
+d140,8,6,Vegetable,180,29.27,3137800
+d141,8,7,Metal Ore,87,,652049
+d142,8,7,Chemical fertilizer,165,,1516930
+d143,8,9,Petroleum,79,,405883
+d144,8,9,Fruit,88,20.85,1079943
+d145,8,10,Wood,43,,319695
+d146,8,10,Chemical product,65,,704016
+d147,8,10,Vegetable,145,27.48,2080964
+d148,8,12,Chemical product,29,,139276
+d149,9,1,Petroleum,106,,689732
+d150,9,2,Chemical fertilizer,159,,1081335
+d151,9,2,Chemical product,26,,256905
+d152,9,2,Vegetable,175,22.62,2154381
+d153,9,2,Fruit,28,22.62,338222
+d154,9,3,Coal,18,,67428
+d155,9,3,Coke,135,,1240360
+d156,9,4,Coke,19,,166909
+d157,9,4,Metal Ore,56,,380750
+d158,9,5,Coal,45,,91566
+d159,9,5,Metal Ore,111,,363659
+d160,9,6,Coal,95,,489049
+d161,9,7,Metal Ore,125,,1266539
+d162,9,7,Chemical fertilizer,73,,740471
+d163,9,8,Building material,52,,206533
+d164,9,8,Wood,61,,411237
+d165,9,11,Coke,173,,2120776
+d166,9,11,Chemical fertilizer,49,,710051
+d167,9,11,Fruit,186,35.31,3363338
+d168,9,12,Coal,66,,140520
+d169,9,12,Vegetable,3,14.74,27615
+d170,10,1,Coal,198,,207874
+d171,10,1,Petroleum,125,,190766
+d172,10,1,Coke,158,,490980
+d173,10,1,Machinery,149,,320785
+d174,10,2,Petroleum,11,,76112
+d175,10,2,Coke,118,,1021608
+d176,10,2,Building material,77,,447883
+d177,10,2,Vegetable,165,29.42,2431664
+d178,10,4,Coal,31,,45595
+d179,10,4,Coke,132,,485568
+d180,10,4,Metal Ore,192,,463454
+d181,10,5,Grain,199,,1422210
+d182,10,5,Fruit,147,16.86,1649917
+d183,10,6,Coal,73,,193642
+d184,10,7,Building material,139,,647014
+d185,10,8,Coke,133,,1290996
+d186,10,8,Chemical product,162,,1685293
+d187,10,8,Vegetable,116,27.48,1754297
+d188,10,9,Building material,130,,363575
+d189,10,9,Chemical fertilizer,36,,210082
+d190,10,9,Vegetable,42,15.6,355274
+d191,10,11,Coke,3,,35578
+d192,10,11,Grain,189,,2263811
+d193,10,11,Machinery,10,,72477
+d194,11,1,Coke,103,,747952
+d195,11,1,Building material,169,,778682
+d196,11,1,Chemical product,172,,1104909
+d197,11,2,Cotton,24,,263157
+d198,11,2,Vegetable,2,28.11,31707
+d199,11,3,Coke,119,,593588
+d200,11,3,Fruit,96,14.97,870825
+d201,11,4,Petroleum,124,,638692
+d202,11,4,Building material,100,,335089
+d203,11,4,Chemical fertilizer,30,,203311
+d204,11,4,Machinery,38,,193507
+d205,11,5,Petroleum,5,,35388
+d206,11,5,Chemical product,67,,549830
+d207,11,5,Fruit,33,23.63,466540
+d208,11,6,Coke,74,,371024
+d209,11,6,Cotton,106,,369849
+d210,11,7,Petroleum,132,,170279
+d211,11,7,Building material,108,,120215
+d212,11,8,Building material,111,,518961
+d213,11,8,Grain,125,,1259735
+d214,11,8,Chemical product,126,,1487591
+d215,11,8,Fruit,103,27.29,1741159
+d216,11,9,Petroleum,24,,174946
+d217,11,10,Building material,53,,311329
+d218,11,10,Grain,59,,724912
+d219,11,10,Vegetable,27,27.0,395295
+d220,11,12,Vegetable,123,20.65,1597770
+d221,12,1,Coke,26,,132841
+d222,12,2,Coke,186,,1005804
+d223,12,2,Metal Ore,1,,4226
+d224,12,2,Chemical product,157,,1146820
+d225,12,3,Metal Ore,14,,43327
+d226,12,3,Building material,137,,246121
+d227,12,4,Chemical fertilizer,13,,64699
+d228,12,5,Chemical product,27,,53544
+d229,12,6,Wood,174,,950340
+d230,12,6,Vegetable,172,16.93,1815605
+d231,12,7,Coke,68,,453315
+d232,12,7,Metal Ore,46,,231754
+d233,12,7,Wood,181,,1167734
+d234,12,7,Chemical product,55,,365594
+d235,12,8,Wood,23,,131758
+d236,12,10,Chemical fertilizer,32,,163451
+d237,12,11,Petroleum,76,,420865
+d238,12,11,Coke,128,,1126099
+d239,12,11,Grain,30,,269055
+d240,12,11,Cotton,123,,713090

@@ -13,14 +13,18 @@ from pathlib import Path
 from read_data import tracks_from_capacity
 
 # ---- settings ----
+# (stations, services, demands). The paper has ten stations only: 80-220 services and 40 fewer to 40
+# more demands than services, so (10, 220, 260) is its largest size. The proposal asks for 12-20
+# stations; the numbers of services and demands there are our choice.
 SIZES = [
     (10, 220, 260),
+    (12, 240, 240),
     (15, 300, 300),
     (20, 500, 500),
     # (30, 1000, 1000),   # larger networks for RQ2: remove the # to generate them
     # (40, 1500, 1500),
 ]
-SEEDS = [1, 2, 3]
+SEEDS = [1, 2, 3, 4, 5]  # proposal: five instances per size
 OUTPUT = Path(__file__).parent / "data" / "instances"
 
 # Goods categories: (name, unit car cost, express?). Table 11 of the paper:
@@ -148,6 +152,10 @@ Distance is the Euclidean distance between the stations.
 
 Choices of ours, where the paper gives no detail:
 
+- Size: the paper has ten stations only, with 80-220 services and 40 fewer to 40 more demands than
+  services. For the 12-20 stations of our proposal no source gives numbers of services and demands.
+  Ours: 20 services per station for 12 and 15 stations (the paper has 8-22), 25 for 20 stations
+  (above the paper's range), and as many demands as services.
 - No service (origin, destination, class) and no demand (origin, destination, category) appears twice.
 - Volumes, capacities and maximal frequencies are whole numbers; time parameters have two decimals.
 - The mileage of a service is the distance rounded to whole km; train cost and revenue are rounded to whole CNY.
