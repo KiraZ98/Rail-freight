@@ -12,6 +12,7 @@ A value without a source is left blank, not guessed.
 
 | File | What it does |
 |---|---|
+| `AMORE_Proposal_Final.pdf` | The proposal as handed in (8 November 2026), without the cover page |
 | `read_data.py` | Step 1: reads the CSV files of an instance into one dictionary |
 | `model.py` | Step 2: builds the Gurobi model and solves it |
 | `main.py` | Step 3: runs the model for the three policies and prints the results |
@@ -365,32 +366,60 @@ A blank cell means the source gives no value.
 
 | Item | Source to use |
 |---|---|
-| RQ2: sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
+| RQ1-RQ3 with the elastic capacity belt (Decision 1) | option `penalty` of `solve`, Lin, Wang & Zhao 2021 |
+| RQ1 and RQ3 on networks with 12-20 stations, 5 demand sets per size (proposal) | `generate_instance.py` |
+| RQ2: 12 stations, sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
 | Track limit: tighten tracks alone, at fixed capacity | `rq1_experiments.py`, `set_tracks()` |
 | RQ2 on the German network | add `german_V19_D80_seed1..3` to `rq2_experiments.py` |
-| German network: real demand instead of the synthetic one | Destatis GENESIS 46131, then `build_german_instance.py` |
+| German network: real demand instead of the synthetic one (optional, the proposal says synthetic) | Destatis GENESIS 46131, then `build_german_instance.py` |
 | German network: German train classes, costs and waiting times | sources still to find (now the base paper's values) |
 
 ## Decisions
 
 1. **Yard capacity in the base paper:** yes, hard limits (6) and (7). Our contribution is to
    vary them, make them elastic and add the track limit (done: hard version of Xiao et al. 2020).
+   **Open:** for this case the proposal says the elastic "capacity belt" is used *instead* of the hard
+   limit. The model has it (`penalty`), but all RQ1-RQ3 results so far use hard limits.
 2. **Baseline policy:** the paper compares mixed with both single policies (Table 15).
    We do the same; intree is the headline baseline.
 3. **To confirm in the team:** the capacity-level definition (`"peak"` or `"station"`) and
-   demand growth as extra shipments, both described under RQ1 experiments.
+   demand growth as extra shipments, both described under RQ1 experiments. The proposal says
+   "80 % and 60 % of the yard throughput in the unconstrained solution"; read literally, that is
+   `"station"`, while the results use `"peak"`. Its "100 % (no limit)" is our `published` level:
+   solved without any yard limit, profit and service are the same (RQ1, 81 runs: every demand level,
+   six small networks and the German one; largest profit difference 0.006 %).
 4. **Open:** time limit per run and how the MIP gap is reported.
 5. **Provisional, until the consultation with the professor and the team's agreement:** fractional
    trains for the main results of RQ1-RQ3, as in the base paper; whole trains as a check at base
    demand. Reason: whole trains solve in seconds on the small networks, but mostly not within 120 s
    on the German one, while all fractional runs are proven optimal. Known weakness: on the small
    networks the two settings disagree at base demand and tight capacity (RQ1, whole-trains check).
+   The proposal also measures train load factors, which are always 1 with fractional trains: that
+   part needs whole trains. There, at base demand, the load factor falls from 0.88 (published) to
+   0.85 (60 % capacity, mixed, mean; lower in 6 of 6 small networks).
 6. **Open:** the track limit in RQ1. `rq1_experiments.py` now runs with `TRACK_LIMIT = True` by
    default, and tracks tighten together with capacity; separating the two effects is still to do.
-7. **Open:** the measure for RQ3. The version of the proposal in this repository (21 October) has no
-   RQ3 yet; later drafts name two measures: the relative loss at each ε, and the profit lost per
-   extra share of demand served. They answer expectation 1 differently (RQ3 relative profit loss),
-   so the version that was handed in decides, and it should replace the one here.
+7. **Settled by the proposal:** the measure for RQ3 is the relative profit loss (P0 − Pε)/P0 at
+   different ε thresholds (`rq3_relative_loss.py`). The loss for the same extra service
+   (`rq3_equal_steps.py`) is kept as a second view.
+
+## Work against the proposal
+
+`AMORE_Proposal_Final.pdf`, Sections 3 and 4, against what is in this repository:
+
+| Proposal | Here | Open |
+|---|---|---|
+| 5-6 yard example to validate by hand | Xin (2022), 5 stations, exact | - |
+| Artificial networks, 12-20 nodes, 5 demand sets per size | RQ1 and RQ3: 8-10 stations; RQ2: 10, 15 and 20, with 3 sets on the larger sizes | 12-20 nodes in RQ1 and RQ3, 5 sets |
+| German network, 15-20 yards, synthetic demand | 19 yards, 3 demand sets | RQ2 |
+| Service classes 160/20, 120/30, 80/50 | same | source: the base paper; the Xin (2022) example has five classes |
+| 100 % (no limit), 80 %, 60 % of yard throughput | published (= no limit), 100 %, 80 %, 60 %, peak-scaled | Decision 3 |
+| Elastic belt if the base model has hard capacity | hard limits; elastic option in the model | Decision 1 |
+| Track limit, 200 cars per track | done | Decision 6 |
+| Demand base, +25 %, +50 % | done | - |
+| Single vs. mixed policy | intree and inseparable vs. mixed | - |
+| RQ3: ε range, about five thresholds, 100 % and 60 % | done, plus 80 % and a 1 pp grid | medium network (see above) |
+| Reclassifications, yard use, load factor, time, MIP gap | done; load factor only with whole trains | Decision 5 |
 
 ## RQ3 relative profit loss (Nier, preliminary)
 
@@ -406,9 +435,9 @@ Details, all tables and the commands: `results/rq3_relative_loss_notes.md`.
 every curve reaches, mean, mixed / intree / inseparable: published 8 / 9 / 6 %, 80 % 24 / 30 / 21 %,
 60 % 84 / 86 / 83 % (medians for mixed: 5, 29 and 60 %).
 
-- **Expectation 1 (the loss rises sharply with tight capacity) depends on the measure.** At this common
-  ε it holds, in all four peak-scaled settings (fractional / whole trains, track limit on / off).
-  Part of the rise comes from the comparison point: it asks for 0.8 pp more service than the
+- **Expectation 1 (the loss increases dramatically under tight capacity) holds at the proposal's
+  measure,** the loss at a common ε, in all four peak-scaled settings (fractional / whole trains,
+  track limit on / off). How strong it is depends on the comparison point: it asks for 0.8 pp more service than the
   profit-maximising plan at published capacities, but 4.9 pp at 80 % and 8.3 pp at 60 % (mixed).
   `rq3_equal_steps.py` (200 runs, all optimal) asks the same extra service of every curve; loss of
   the mixed policy, median (mean):
@@ -451,4 +480,4 @@ three seeds).
 4. **Different comparison points**: common highest ε on the small networks, each curve's own
    S_max on the German network (the common ε lies below most S_min there).
 5. Still open from the Decisions above: track limit (6), whole or fractional trains (5), peak or
-   station (3), and whether the proposal's elastic capacity belt is still planned (1).
+   station (3), and the proposal's elastic capacity belt (1).

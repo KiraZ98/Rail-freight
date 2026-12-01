@@ -59,15 +59,13 @@ at published, 7.5 / 8.2 / 7.1 % at 80 %, 15.5 / 15.9 / 15.5 % at 60 %.
 
 ## Against the proposal's expectations
 
-(Wording: shortened from the LaTeX draft of the proposal, 2 Nov. The draft of 31 Oct expects the
-profit lost per extra share of demand to rise sharply instead.)
-
-1. *The relative profit loss rises sharply under tight yard capacity*: **supported at the common ε**,
+1. *"The relative profit loss [increases] dramatically under tight yard capacity"*: **supported at the
+   common ε, the proposal's measure**,
    about 8 % → 24 % → 84 % (published → 80 % → 60 %, mixed; medians 5, 29 and 60 %). But the
    common ε lies 0.8 pp above the own plan at published capacities and 8.3 pp at 60 %. For the same
    extra service (`rq3_equal_steps.py`) the median loss grows only from 1.4 to 4.2 % (+2 pp, six
    networks) or from 4.1 to 8.0 % (+4 pp, four networks); it is sharp in two networks (seeds 2, 4).
-2. *…and is smaller for mixed blocking than for a single policy*: **half supported, on average.**
+2. *"…and [is] smaller for mixed blocking than for a single policy"*: **half supported, on average.**
    On average mixed loses less than intree at every capacity level and inseparable loses least.
    Mixed and intree differ in 2 of 6 networks at every level and tie in the others.
    The policy gap is largest at 80 % (24.1 / 30.2 / 20.5 %; almost only seed 2, 36 / 71 / 36 %)
@@ -155,7 +153,7 @@ Mean of the three seeds, mixed / intree / inseparable:
 4. The proposal defines 100 % as "no limit"; RQ1 uses "published". On the small networks they
    are identical (checked); OK to state this in the report?
 5. The proposal says an elastic capacity belt replaces hard limits if the base model has them;
-   we use hard limits (Decision 1). Explain in the report?
+   we use hard limits (Decision 1). Run it or explain in the report?
 6. RQ3 on the German network: time limit per run (Decision 4)?
 7. How to merge `rq3-nier` (collaborator access and a PR?), and who updates the RQ3 part of
    the README; keep `rq3_experiments.py`?
@@ -174,8 +172,9 @@ scenario rules: no differences. Changed in this file:
 
 1. German network: the track counts do not bind at published capacities. The earlier comparison set
    the mean of three seeds (96.9 %) against seed 1 alone (98.2 %).
-2. Expectation 1: the result at the common ε is kept; `rq3_equal_steps.py` and
-   `rq3_equal_steps_fractional_tracks_peak.csv` add the loss for the same extra service.
+2. Expectation 1: the result at the common ε is kept, it is the measure of the handed-in proposal;
+   `rq3_equal_steps.py` and `rq3_equal_steps_fractional_tracks_peak.csv` add the loss for the same
+   extra service.
 3. Expectation 2 and the advice to compare at 80 %: how many networks drive the averages.
 4. German ranges and costs: averages and single seeds are told apart.
 5. `rq3_compare_settings.py` skips the German files, which use another comparison point.
