@@ -25,6 +25,7 @@ A value without a source is left blank, not guessed.
 | `data/instances/random_V10_S80_D40_seed1..5/` | Five random instances: 10 stations, 80 services, 40 demands |
 | `data/instances/random_V10_S220_D260_*`, `random_V15_*`, `random_V20_*` | Larger random instances for RQ2, three seeds per size |
 | `data/german/` | German yard data (Bundestag Drucksache 19/26856), yard coordinates, rail distances and the distance script |
+| `rq1_elastic.py` | RQ1 with elastic yard capacity (penalty above the limit), small networks |
 | `rq1_german.py` | RQ1 grid on the German network, with fractional or whole trains and the real track counts |
 | `build_german_instance.py` | Builds the German network as instances from the yard data and rail distances |
 | `data/instances/german_V19_D80_seed1..3/` | German network: 19 yards, 1,026 services, 80 synthetic demands (three demand sets) |
@@ -47,6 +48,7 @@ pip install -r requirements.txt
 python main.py
 python test_model.py
 python rq1_experiments.py
+python rq1_elastic.py
 python generate_instance.py
 python rq2_experiments.py
 python build_german_instance.py   # after data/german/build_distances.py
@@ -75,7 +77,7 @@ print(result["profit"], result["accepted"], result["routes"])
 | `policy` | `"mixed"` (express inseparable, non-express intree), `"intree"` or `"inseparable"` |
 | `eps` | Share of demand (in cars) that must be served; `None` = the model decides |
 | `capacity_factor` | Multiplies the classification and sorting capacity of every station (`0.8` = 80 %) |
-| `penalty` | If given, station capacity is elastic with this cost per car above the limit (Lin, Wang & Zhao 2021 use 1500) |
+| `penalty` | If given, station capacity is elastic with this cost per car above each limit: the β term of equation (16) in Lin, Wang & Zhao (2021), who use 1500 but give no unit and no belt width (read here as CNY) |
 | `integer_trains` | `False` = fractional trains per day as in the base paper; `True` = whole trains as in Xin (2022) |
 | `time_limit` | Gurobi time limit in seconds |
 | `track_limit` | `True` = every station may sort into at most its number of tracks; one track holds `cars_per_track` cars of one service (Xiao et al. 2020, constraints (8)-(10)) |
@@ -215,6 +217,42 @@ Maschen), so they tighten together with the capacity levels.
   Likely reason: intree forms fewer, fuller blocks and so needs fewer tracks (to be checked).
 - Still open: separate the effect of tracks from that of capacity (tighten only the tracks).
 
+### Elastic yard capacity (preliminary)
+
+`rq1_elastic.py`: every car above a yard limit costs a penalty instead of being forbidden (proposal;
+β term of equation (16) in Lin, Wang & Zhao 2021). Same scenarios, levels and reference plan as the
+hard-limit runs; 1,296 runs (3 penalties, with and without the hard track limit), all optimal.
+
+**Penalty:** 1,500 per car above each limit is the paper's value (p. 8), but the paper gives no unit
+and no belt width, so reading it as CNY is our assumption. A car earns 3,900-5,900 CNY here (median per
+network). 150 and 15,000 are run as a sensitivity.
+
+Mixed over intree, mean of the six networks, without track limit:
+
+| Capacity level | Base: hard | 1,500 | +25 %: hard | 1,500 | +50 %: hard | 1,500 |
+|---|---|---|---|---|---|---|
+| published | 2.9 % | 2.9 % | 4.2 % | 4.2 % | 8.4 % | 8.4 % |
+| 100 % | 2.9 % | 2.9 % | 4.2 % | 4.3 % | 7.1 % | 7.5 % |
+| 80 % | 0.8 % | 2.2 % | 3.0 % | 3.3 % | 5.6 % | 6.9 % |
+| 60 % | 0.6 % | 1.1 % | 3.4 % | 3.5 % | 7.6 % | 7.0 % |
+
+- **The mean advantage of mixed is smaller at 60 % capacity than at published capacities in every
+  setting:** hard limits and all three penalties, with and without track limit, at every demand level.
+  The proposal expects it to grow. Network by network (1,500, no track limit) it is lower in 3, 2 and
+  2 of 6 networks at base, +25 % and +50 % demand, higher in 0, 3 and 2, equal in the others.
+- With hard limits the advantage drops at 80 % at base demand (2.9 to 0.8 %); with the belt it falls step
+  by step (2.9, 2.2, 1.1 %).
+- **The penalty value matters at tight capacity:** at 60 % and base demand the advantage is 2.7 %
+  with 150, 1.1 % with 1,500 and 0.7 % with 15,000 (hard 0.6 %). 150 is close to no limit, 15,000
+  close to a hard limit.
+- **Routing:** with 1,500, cars that change trains fall from 0.55 to 0.47 per car at base demand and from
+  0.45 to 0.37 at +50 % (published to 60 %), and the share of cars on direct trains rises at each
+  demand level on average; but reclassifications fall in only 4, 5 and 4 of 6 networks.
+- **The belt keeps more of the profit:** at 60 % capacity mixed keeps 90 / 88 / 86 % of its published
+  profit (base / +25 % / +50 %, pooled, after the penalty) against 83 / 82 / 81 % with hard limits. 8-11 %
+  of the cars served lie above a limit (a car over two limits counts twice).
+- With the track limit the picture is the same (1,500: 2.9 / 2.9 / 2.0 / 1.0 % at base demand from
+  published to 60 %). The track limit stays hard.
 
 ## RQ2 results (preliminary)
 
@@ -366,7 +404,7 @@ A blank cell means the source gives no value.
 
 | Item | Source to use |
 |---|---|
-| RQ1-RQ3 with the elastic capacity belt (Decision 1) | option `penalty` of `solve`, Lin, Wang & Zhao 2021 |
+| RQ1 (German network), RQ2 and RQ3 with the elastic capacity belt (Decision 1) | option `penalty` of `solve`; penalty value and unit still to settle |
 | RQ1 and RQ3 on networks with 12-20 stations, 5 demand sets per size (proposal) | `generate_instance.py` |
 | RQ2: 12 stations, sizes between 20 stations and the memory limit; 5 seeds per size | `generate_instance.py`, `rq2_experiments.py` (`MAX_EXACT_X`, `gurobi.env`) |
 | Track limit: tighten tracks alone, at fixed capacity | `rq1_experiments.py`, `set_tracks()` |
@@ -378,8 +416,9 @@ A blank cell means the source gives no value.
 
 1. **Yard capacity in the base paper:** yes, hard limits (6) and (7). Our contribution is to
    vary them, make them elastic and add the track limit (done: hard version of Xiao et al. 2020).
-   **Open:** for this case the proposal says the elastic "capacity belt" is used *instead* of the hard
-   limit. The model has it (`penalty`), but all RQ1-RQ3 results so far use hard limits.
+   For this case the proposal says the elastic "capacity belt" is used *instead* of the hard limit:
+   done for RQ1 on the small networks (`rq1_elastic.py`). **Open:** the penalty's value and unit and
+   the belt width (no source), and RQ1 on the German network, RQ2 and RQ3 with it.
 2. **Baseline policy:** the paper compares mixed with both single policies (Table 15).
    We do the same; intree is the headline baseline.
 3. **To confirm in the team:** the capacity-level definition (`"peak"` or `"station"`) and
@@ -414,7 +453,7 @@ A blank cell means the source gives no value.
 | German network, 15-20 yards, synthetic demand | 19 yards, 3 demand sets | RQ2 |
 | Service classes 160/20, 120/30, 80/50 | same | source: the base paper; the Xin (2022) example has five classes |
 | 100 % (no limit), 80 %, 60 % of yard throughput | published (= no limit), 100 %, 80 %, 60 %, peak-scaled | Decision 3 |
-| Elastic belt if the base model has hard capacity | hard limits; elastic option in the model | Decision 1 |
+| Elastic belt if the base model has hard capacity | RQ1 on the small networks, both versions; hard limits elsewhere | Decision 1 |
 | Track limit, 200 cars per track | done | Decision 6 |
 | Demand base, +25 %, +50 % | done | - |
 | Single vs. mixed policy | intree and inseparable vs. mixed | - |

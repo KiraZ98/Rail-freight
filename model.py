@@ -26,8 +26,9 @@ def solve(data, policy="mixed", eps=None, capacity_factor=1.0, penalty=None,
     eps              share of total demand (in cars) that must be served; None = no requirement
     capacity_factor  multiplies the classification and sorting capacity of every station
                      (1.0 = as in the data, 0.8 = 80 %, ...)
-    penalty          if given, station capacity is elastic: every car above the limit costs this
-                     much (Lin et al. 2021 use 1500). If None, the capacity is a hard limit.
+    penalty          if given, station capacity is elastic: every car above a limit costs this much
+                     (beta term of (16) in Lin, Wang & Zhao 2021; 1500 there, without a unit).
+                     If None, the capacity is a hard limit.
     integer_trains   False = fractional trains per day as in Xin, Wu & Wang (2025);
                      True = whole trains as in Xin (2022)
     time_limit       Gurobi time limit in seconds
