@@ -6,53 +6,70 @@ Journal of Rail Transport Planning & Management 33, 100495.
 
 **Rule for this repository: every input value comes from a cited source.** Each instance
 folder has a `SOURCES.md` that names the paper table or document behind every file.
-A value without a source is left blank, not guessed.
+A value without a source is left blank, not guessed. Where the experiments need a value that no
+source gives, it is our assumption and marked as such: 76 cars per track and day for yards other
+than Maschen, the numbers of services and demands beyond ten stations, and the unit of the penalty
+for elastic capacity.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `AMORE_Proposal_Final.pdf` | The proposal as handed in (8 November 2026), without the cover page |
+| **Model** | |
 | `read_data.py` | Step 1: reads the CSV files of an instance into one dictionary |
 | `model.py` | Step 2: builds the Gurobi model and solves it |
 | `main.py` | Step 3: runs the model for the three policies and prints the results |
 | `two_stage.py` | Two-stage approach: express demands first, then non-express (decomposition or practical approach) |
+| `greedy.py` | Greedy heuristic for stage 2 (Algorithm 2 of the base paper), used by `two_stage.py` |
+| `test_model.py` | Checks that the model reproduces the published results, and every plan against its own routes |
+| **Networks** | |
 | `generate_instance.py` | Generates random instances with the recipe of the base paper (Section 6.1.1) |
-| `rq1_experiments.py` | RQ1: runs demand level x capacity level x policy on several instances, saves a results table and figures |
-| `test_model.py` | Checks that the model reproduces the published results |
+| `build_german_instance.py` | Builds the German network as instances from the yard data and rail distances |
+| **RQ1** | |
+| `rq1_experiments.py` | Demand level x capacity level x policy on the small networks; saves a results table and figures |
+| `rq1_elastic.py` | The same with elastic yard capacity (penalty above the limit) |
+| `rq1_german.py` | The same on the German network, with fractional or whole trains and the real track counts |
+| `check_tracks.py` | Tracks needed against tracks available per station |
+| `compare_tracks.py` | RQ1 runs without and with the track limit, side by side |
+| **RQ2** | |
+| `rq2_experiments.py` | Exact model against the two-stage methods on all random networks; saves tables and figures |
+| `compare_methods.py` | The three methods of RQ2 on one instance |
+| **RQ3** | |
+| `rq3_experiments.py` | Profit–service frontier with the ε-constraint and the relative profit loss (P0 − Pε)/P0, same settings as RQ1 |
+| `rq3_compare_settings.py` | Compares the relative profit loss across train, track and scaling settings |
+| `rq3_equal_steps.py` | Relative profit loss for the same extra service on every curve |
+| `check_rq3_ceilings.py` | Solves the largest share of demand that can be served directly, with and without yard limits |
+| **Data and results** | |
 | `data/instances/xin2025_example/` | 8-station case of the base paper (Tables 10-12 and its services file) |
 | `data/instances/xin2022_example/` | 5-station example of Xin (2022), Tables 4-8 |
 | `data/instances/random_V10_S80_D40_seed1..5/` | Five random instances: 10 stations, 80 services, 40 demands |
 | `data/instances/random_V10_S220_D260_*`, `random_V12_*`, `random_V15_*`, `random_V20_*` | Larger random instances, five seeds per size. The base paper has ten stations only; the sizes beyond that are our choice (`SOURCES.md`) |
-| `data/german/` | German yard data (Bundestag Drucksache 19/26856), yard coordinates, rail distances and the distance script |
-| `rq1_elastic.py` | RQ1 with elastic yard capacity (penalty above the limit), small networks |
-| `rq1_german.py` | RQ1 grid on the German network, with fractional or whole trains and the real track counts |
-| `build_german_instance.py` | Builds the German network as instances from the yard data and rail distances |
 | `data/instances/german_V19_D80_seed1..3/` | German network: 19 yards, 1,026 services, 80 synthetic demands (three demand sets) |
+| `data/german/` | German yard data (Bundestag Drucksache 19/26856), yard coordinates, rail distances and the distance script |
 | `results/` | RQ1, RQ2 and RQ3 run tables and figures |
-| `check_tracks.py` | Before the RQ1 grid: tracks needed against tracks available per station |
-| `compare_tracks.py` | RQ1 runs without and with the track limit, side by side |
-| `greedy.py` | Greedy heuristic for stage 2 (Algorithm 2 of the base paper), used by `two_stage.py` |
-| `rq2_experiments.py` | RQ2: exact model against the two-stage methods on all generated networks; saves tables and figures |
-| `rq3_experiments.py` | RQ3: profit–service frontier with the ε-constraint and the relative profit loss (P0 − Pε)/P0, same settings as RQ1 |
-| `rq3_compare_settings.py` | RQ3: compares the relative profit loss across train, track and scaling settings |
-| `rq3_equal_steps.py` | RQ3: relative profit loss for the same extra service on every curve |
-| `check_rq3_ceilings.py` | RQ3 check: solves the largest share of demand that can be served directly, with and without yard limits |
+| `AMORE_Proposal_Final.pdf` | The proposal as handed in (8 November 2026), without the cover page |
+
+Every script has the same parts: what it does and how to run it (first lines), the settings, the
+functions, and `main()` at the end.
 
 
 ## How to run
 
 ```bash
 pip install -r requirements.txt
-python main.py
-python test_model.py
-python rq1_experiments.py
+python test_model.py              # first: does everything work?
+python main.py                    # one instance, three policies
+
+python rq1_experiments.py         # RQ1
 python rq1_elastic.py
-python generate_instance.py
-python rq2_experiments.py
-python build_german_instance.py   # after data/german/build_distances.py
-python rq3_experiments.py
+python rq1_german.py fractional   # or: whole
+python rq2_experiments.py         # RQ2
+python rq3_experiments.py         # RQ3, options: --trains --tracks --scaling --network --grid
 python rq3_equal_steps.py
+python rq3_compare_settings.py
+
+python generate_instance.py       # only to build the networks again
+python build_german_instance.py   # after data/german/build_distances.py
 ```
 
 The instance folder, `EPS` and `CAPACITY_FACTOR` are set at the top of `main.py`.
@@ -85,7 +102,8 @@ print(result["profit"], result["accepted"], result["routes"])
 `data` is a plain dictionary, so single values can be changed before solving, for example
 `data["classification_capacity"]["3"] = 500`.
 
-The two-stage approach has the same options:
+The two-stage approach takes `policy`, `capacity_factor`, `penalty`, `time_limit`, `track_limit` and
+`mip_gap` as well:
 
 ```python
 from two_stage import solve_two_stage
@@ -123,12 +141,19 @@ The step function is written with one integer variable per block (200 x tracks >
 | accepted shipments | 24 of 30 | 24 of 30, same six rejected |
 | Xin (2022), 5-station example: cost | 23,000 CNY | 23,000 CNY |
 
+All values of the base paper's Tables 10-12 agree with the files in `xin2025_example`, and the
+routes and costs of all 30 demands in Table 12 agree with our solution. Independently of the model, 211
+plans (ten networks, all policies, hard, elastic and track limits, whole trains, two-stage) were
+recomputed from their routes: every constraint holds and every profit is right. `test_model.py`
+does the same on the 8-station case.
+
 ## RQ1 experiments
 
 `rq1_experiments.py` runs every combination of demand level, capacity level and policy on
 every instance in `INSTANCES` (36 runs per instance, 216 runs in about two minutes for the six
-instances) and writes `results/rq1_runs.csv` and three figures per instance. The settings are
-at the top of the file.
+instances) and writes one results table and the figures per instance. The settings are at the top of
+the file. With `TRACK_LIMIT = True`, the current setting, the table is `results/rq1_runs_tracks.csv`;
+with `False` it is `results/rq1_runs.csv`, the table behind the first results below.
 
 How the scenarios are defined:
 
@@ -155,7 +180,8 @@ How the scenarios are defined:
 
 ### First results (preliminary): the paper's case and five random instances
 
-Profit advantage of the mixed policy over the intree policy, mean of the six instances:
+Without track limit. Profit advantage of the mixed policy over the intree policy, mean of the six
+instances:
 
 | Capacity level | Base demand | +25 % demand | +50 % demand |
 |---|---|---|---|
@@ -199,7 +225,7 @@ intree, mean of the six networks:
   mixed captures (pooled) is 98 % against 52 % at 80 % and 92 % against 46 % at 60 %. The fall to
   46 % reported above therefore holds for fractional trains only.
 - The scaled levels use each setting's own reference plan, so only the published level compares
-  the same capacities. There, whole trains cost 14 % of the profit at base demand (4.7 % on the
+  the same capacities. There, whole trains cost 14 % of the profit at base demand (5.9 % on the
   German network) and trains are 88 % full.
 
 ### Track limit (preliminary)
@@ -265,13 +291,13 @@ Mixed policy, fractional trains, Gurobi with 600 s per call; means over 3-5 netw
 | 15 / 300 / 300 | 3.8 s | 2.6 s | 0.22 s | 1.5 % | 8.3 % |
 | 20 / 500 / 500 | 15.5 s | 9.8 s | 0.76 s | 4.6 % | 12.8 % |
 
-- The exact model solves every network up to 20 stations to optimality in at most ~16 s.
+- The exact model solves every network up to 20 stations to optimality in at most 19 s.
 - **These results use seeds 1-3 (seeds 1-5 for 10 / 80 / 40) and one computer.** Seeds 4 and 5 and the
   12-station networks are new (1 December) and not in the table. On another computer the exact model
   takes 3-5 times as long (up to 78 s at 20 stations), so RQ2 has to be rerun as a whole on one
   machine; the profits do not depend on it.
 - The decomposition alone (B) is only 1.3-1.6x faster; in the base paper (Table 8) it saves even
-  less, about 1.5 % of the time. The speed comes from the greedy stage 2: C is 14-20x faster, and
+  less, about 1.5 % of the time. The speed comes from the greedy stage 2: C is 13-20x faster, and
   more so on larger networks.
 - C earns 5-13 % less than A. The greedy step alone costs 1.7 % on the smallest networks and
   6.9-8.6 % on the larger ones (C against B); the paper reports 7.2 % on average (Table 9).
@@ -396,8 +422,8 @@ in each folder's `SOURCES.md`:
   Seddin and Seddin Süd are 0.3 km apart and on the same rail point, so they are merged into one
   node with 60 tracks: 19 yards. Capacity = tracks x 76 cars per track per day.
 - **Rail distances:** shortest paths on the OpenStreetMap main-line rail network
-  (`data/german/build_distances.py`, all yard pairs connected, every yard within 1.2 km of its rail
-  point in the first build). Rail distance is in the median 1.25 times the straight-line distance
+  (`data/german/build_distances.py`, all yard pairs connected; every yard lies within 0.7 km of its
+  rail point, Köln-Kalk Nord 1.2 km). Rail distance is in the median 1.25 times the straight-line distance
   (1.11 to 1.60). Crossover tracks must stay in the network: a first version without them was up to
   39 % too long (Heilbronn - Nürnberg). Not yet compared with published route lengths.
 - **Limit of the yard capacities:** only nine of the German sites are full marshalling yards
@@ -441,8 +467,9 @@ capacity level. Profit advantage of mixed over intree, mean of the three demand 
 - **+25 % and +50 % demand are not:** the mean gap (0.7-1.1 %) is as large as the difference between
   the policies (0.6-0.8 %). The bounds prove mixed above intree in 8 of 24 scenarios there,
   and in 12 of 12 at base demand.
-- Compared with fractional trains, profit at published capacities is 4.7 % lower, trains are 92-94 %
-  full, and far more cars change trains (0.66 against 0.17 per car at base demand).
+- Compared with fractional trains at base demand and published capacities, profit is 5.9 % lower
+  (4.7 % over all three demand levels, most of them not proven optimal), trains are 93 % full, and far
+  more cars change trains (0.66 against 0.17 per car, mixed).
 - The slight growth of the advantage under tight capacity (fractional trains) can be neither
   confirmed nor refuted with these runs. They need more time, or fewer scenarios.
 

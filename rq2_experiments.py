@@ -76,10 +76,6 @@ def generated_networks():
     return {size: sorted(networks[size]) for size in by_size}
 
 
-NETWORKS = {}  # filled in by the main program: {(stations, services, demands): [seeds]}
-SIZES = []     # the network sizes, smallest first
-
-
 # ----------------------------------------------------------------------
 # Runs
 # ----------------------------------------------------------------------
@@ -124,7 +120,8 @@ def run_instance(size, seed, skipped):
             continue
         try:
             result, wall = run_method(method, data)
-        except (gp.GurobiError, MemoryError) as error:  # out of memory or a Gurobi limit; code errors stop the script
+        except (gp.GurobiError, MemoryError) as error:
+            # out of memory or a Gurobi limit; errors in the code still stop the script
             row["status"] = "failed: " + type(error).__name__
             print("failed:", name, method, error)
             continue
@@ -161,10 +158,11 @@ def run_instance(size, seed, skipped):
     return list(rows.values())
 
 
-def run_benchmark():
+def run_benchmark(networks):
+    """Solve all networks, smallest first; returns one row per network and method."""
     rows = []
     skipped = set()
-    for size, seeds in NETWORKS.items():
+    for size, seeds in networks.items():
         size_rows = []
         for seed in seeds:
             size_rows += run_instance(size, seed, skipped)
@@ -186,12 +184,13 @@ def column(frame, name):
     return frame[name] if name in frame.columns else pd.Series(dtype=float)
 
 
-def summarise(runs):
+def summarise(runs, sizes):
     """One row per network size: finished runs, runtimes, profit gaps and speed-ups."""
     rows = []
-    for size in SIZES:
+    for size in sizes:
         stations, services, demands = size
-        part = runs[(runs["stations"] == stations) & (runs["services"] == services) & (runs["demands"] == demands)]
+        part = runs[(runs["stations"] == stations) & (runs["services"] == services)
+                    & (runs["demands"] == demands)]
         if part.empty:
             continue
         row = {"stations": stations, "services": services, "demands": demands,
@@ -225,13 +224,15 @@ TITLES = {
 
 
 def make_tables(summary):
-    """The result tables, one row per network size (stations / services / demands). Returns {name: table}."""
+    """The result tables, one row per network size (stations / services / demands).
+    Returns {name: table}."""
     s = summary.copy()
     s.index = ["%d / %d / %d" % size for size in zip(s["stations"], s["services"], s["demands"])]
     s.index.name = "stations / services / demands"
     others = [m for m in METHODS if m != "A"]
 
     def pick(prefix, methods):
+        """The columns of one quantity, one column per method."""
         table = s[[prefix + m for m in methods]].copy()
         table.columns = methods
         return table
@@ -244,7 +245,8 @@ def make_tables(summary):
         "rq2_speedup": pick("speedup_", others).round(1),
     }
     if "gap_C_to_B_mean_%" in s.columns:
-        tables["rq2_greedy_loss_pct"] = s[["gap_C_to_B_mean_%"]].rename(columns={"gap_C_to_B_mean_%": "C vs B"}).round(2)
+        greedy_loss = s[["gap_C_to_B_mean_%"]].rename(columns={"gap_C_to_B_mean_%": "C vs B"})
+        tables["rq2_greedy_loss_pct"] = greedy_loss.round(2)
     if "A" in METHODS and "C" in METHODS:
         networks = s["networks"].astype(str)
         tables["rq2_exact_vs_heuristic"] = pd.DataFrame({
@@ -268,10 +270,10 @@ MARKER = {"A": "o", "B": "s", "C": "^"}
 LABEL = {"A": "A: exact [OM]", "B": "B: two-stage, exact stages", "C": "C: two-stage, greedy stage 2"}
 
 
-def make_figure(runs, value, methods, title, unit, filename, log=False, limit_line=False):
+def make_figure(runs, sizes, value, methods, title, unit, filename, log=False, limit_line=False):
     """Network size on the x-axis; every network as a faint dot, the mean as a line."""
     present = set(map(tuple, runs[["stations", "services", "demands"]].values))
-    sizes = [size for size in SIZES if size in present]
+    sizes = [size for size in sizes if size in present]
     position = {size: number for number, size in enumerate(sizes)}
     figure, axis = plt.subplots(figsize=(8, 4.5), facecolor=SURFACE)
 
@@ -280,10 +282,12 @@ def make_figure(runs, value, methods, title, unit, filename, log=False, limit_li
         if part.empty:
             continue
         keys = [tuple(size) for size in part[["stations", "services", "demands"]].values]
-        axis.scatter([position[k] for k in keys], part[value], color=COLOUR[method], alpha=0.3, s=18, linewidths=0)
+        axis.scatter([position[k] for k in keys], part[value], color=COLOUR[method], alpha=0.3, s=18,
+                     linewidths=0)
         mean = part.groupby(["stations", "services", "demands"], sort=False)[value].mean()
-        axis.plot([position[k] for k in mean.index], mean.values, color=COLOUR[method], marker=MARKER[method],
-                  linewidth=2, markersize=7, markeredgecolor=SURFACE, markeredgewidth=1.5, label=LABEL[method])
+        axis.plot([position[k] for k in mean.index], mean.values, color=COLOUR[method],
+                  marker=MARKER[method], linewidth=2, markersize=7, markeredgecolor=SURFACE,
+                  markeredgewidth=1.5, label=LABEL[method])
 
     if limit_line:
         axis.axhline(TIME_LIMIT, color=MUTED, linewidth=1, linestyle="--")
@@ -311,7 +315,8 @@ def make_figure(runs, value, methods, title, unit, filename, log=False, limit_li
 def make_table_figure(table, title, filename):
     """A table as a picture, e.g. for slides."""
     cells = [["" if pd.isna(value) else str(value) for value in row] for row in table.values]
-    figure, axis = plt.subplots(figsize=(1.6 + 1.3 * len(table.columns), 1.0 + 0.4 * len(table)), facecolor=SURFACE)
+    figsize = (1.6 + 1.3 * len(table.columns), 1.0 + 0.4 * len(table))
+    figure, axis = plt.subplots(figsize=figsize, facecolor=SURFACE)
     axis.axis("off")
     grid = axis.table(cellText=cells, colLabels=list(table.columns), rowLabels=list(table.index),
                       loc="center", cellLoc="center")
@@ -328,32 +333,40 @@ def make_table_figure(table, title, filename):
     plt.close(figure)
 
 
-def make_figures(runs, tables):
+def make_figures(runs, sizes, tables):
+    """The three figures and the table picture of RQ2."""
     others = [m for m in METHODS if m != "A"]
-    make_figure(runs, "wall_s", METHODS, "Runtime as the network grows",
+    make_figure(runs, sizes, "wall_s", METHODS, "Runtime as the network grows",
                 "Wall-clock time (s, log scale)", "rq2_runtime.png", log=True, limit_line=True)
-    make_figure(runs, "gap_to_A_%", others, "Profit below the exact model",
+    make_figure(runs, sizes, "gap_to_A_%", others, "Profit below the exact model",
                 "Profit gap to A (%)", "rq2_profit_gap.png")
-    make_figure(runs, "speedup_vs_A", others, "Speed-up against the exact model",
+    make_figure(runs, sizes, "speedup_vs_A", others, "Speed-up against the exact model",
                 "Runtime of A / runtime of the method (log scale)", "rq2_speedup.png", log=True)
     if "rq2_exact_vs_heuristic" in tables:
         make_table_figure(tables["rq2_exact_vs_heuristic"], TITLES["rq2_exact_vs_heuristic"],
                           "rq2_exact_vs_heuristic.png")
 
 
-if __name__ == "__main__":
+def main():
     RESULTS.mkdir(exist_ok=True)
-    NETWORKS = generated_networks()
-    SIZES = list(NETWORKS)
-    print("networks found:", ", ".join("%d/%d/%d (seeds %s)" % (size + (seeds,)) for size, seeds in NETWORKS.items()))
-    runs = run_benchmark()
+    networks = generated_networks()
+    sizes = list(networks)
+    print("networks found:")
+    for size, seeds in networks.items():
+        print("  %d/%d/%d (seeds %s)" % (size + (seeds,)))
+
+    runs = run_benchmark(networks)
     runs.to_csv(RESULTS / "rq2_runs.csv", index=False)
-    tables = make_tables(summarise(runs))
+    tables = make_tables(summarise(runs, sizes))
     for name, table in tables.items():
         print()
         print(TITLES[name])
         print(table.to_string())
         table.to_csv(RESULTS / (name + ".csv"))
-    make_figures(runs, tables)
+    make_figures(runs, sizes, tables)
     print()
-    print("Saved the runs, " + str(len(tables)) + " tables (rq2_*.csv) and four figures (rq2_*.png) to", RESULTS)
+    print("Saved the runs,", len(tables), "tables (rq2_*.csv) and four figures (rq2_*.png) to", RESULTS)
+
+
+if __name__ == "__main__":
+    main()

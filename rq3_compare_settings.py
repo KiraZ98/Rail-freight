@@ -13,12 +13,14 @@ from pathlib import Path
 
 import pandas as pd
 
-import rq3_experiments as rq3l
+import rq3_experiments as rq3
 
+# ---- settings ----
 RESULTS = Path(__file__).parent / "results"
 
 
 def level(value):
+    """Capacity level as written in the result files: text or a number."""
     return value if value in ("published", "none") else float(value)
 
 
@@ -32,7 +34,7 @@ def main():
         for table in (runs, curves):
             table["capacity_level"] = table["capacity_level"].map(level)
         setting = path.stem.replace("rq3_runs_", "")
-        top = rq3l.common_top(runs, curves)
+        top = rq3.common_top(runs, curves)
         loss = top.groupby(["capacity_level", "policy"])["loss_own"].mean()
         ceiling = curves.groupby(["capacity_level", "policy"])["S_max"].mean()
         not_optimal = int((runs["status"].isin(["time limit"])).sum())
@@ -41,12 +43,12 @@ def main():
     table = pd.concat(tables)
     table.to_csv(RESULTS / "rq3_compare_settings.csv", index=False)
 
-    levels = [l for l in rq3l.CAPACITY_LEVELS if l in set(table["capacity_level"])]
+    levels = [x for x in rq3.CAPACITY_LEVELS if x in set(table["capacity_level"])]
     for column, name in [("loss_own", "(P0 - P_eps) / P0 at the common highest eps (%)"),
                          ("S_max", "largest share of demand served, S_max (%)")]:
         print(f"\n=== {name}, mean of the instances ===")
         wide = table.pivot_table(index=["capacity_level", "policy"], columns="setting", values=column)
-        wide = wide.reindex([(l, p) for l in levels for p in rq3l.POLICIES])
+        wide = wide.reindex([(x, p) for x in levels for p in rq3.POLICIES])
         print((100 * wide).round(1).to_string())
     print("\nRuns stopped by the time limit:",
           table.groupby("setting")["runs_not_optimal"].first().to_dict())

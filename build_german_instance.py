@@ -15,7 +15,6 @@ What comes from where:
   and recipe, as for the random networks. Demand is therefore synthetic.
 """
 import csv
-import math
 import random
 from pathlib import Path
 
@@ -47,28 +46,31 @@ def read_yards():
     yards = yards[yards["Rank"] <= top_n]
 
     coordinates = pd.read_csv(GERMAN / "yard_coordinates.csv")
-    yards = yards.merge(coordinates[["Rank", "Latitude", "Longitude"]], on="Rank", suffixes=("_sheet", ""))
+    yards = yards.merge(coordinates[["Rank", "Latitude", "Longitude"]], on="Rank",
+                        suffixes=("_sheet", ""))
     distances = pd.read_csv(GERMAN / "distance_matrix_km.csv", index_col=0)
     method = (GERMAN / "distance_method.txt").read_text(encoding="utf-8").strip()
 
     missing = [y for y in yards["Yard"] if y not in distances.index]
     if missing or distances.isna().any().any():
-        raise ValueError("distance matrix incomplete; run data/german/build_distances.py first: " + str(missing))
+        raise ValueError("distance matrix incomplete, run data/german/build_distances.py first: "
+                         + str(missing))
 
     # Yards that are parts of one site (same rail point, distance 0) become one node with their
     # tracks added up; otherwise wagons could move between them on a free 0 km link.
     for part, main in MERGE.items():
         if part in set(yards["Yard"]) and main in set(yards["Yard"]):
+            merged = main + " (incl. " + part.replace(main, "").strip() + ")"
             tracks = yards.loc[yards["Yard"] == part, "Classification tracks"].iloc[0]
             yards.loc[yards["Yard"] == main, "Classification tracks"] += tracks
-            yards.loc[yards["Yard"] == main, "Yard"] = main + " (incl. " + part.replace(main, "").strip() + ")"
-            distances = distances.rename(index={main: main + " (incl. " + part.replace(main, "").strip() + ")"},
-                                         columns={main: main + " (incl. " + part.replace(main, "").strip() + ")"})
+            yards.loc[yards["Yard"] == main, "Yard"] = merged
+            distances = distances.rename(index={main: merged}, columns={main: merged})
             yards = yards[yards["Yard"] != part]
     return yards.sort_values("Rank").reset_index(drop=True), distances, method
 
 
 def build(seed, yards, distances, method):
+    """Write the German network with the demand set of one seed; returns its folder."""
     rng = random.Random(seed)
     stations = [str(r) for r in yards["Rank"]]
     name = dict(zip(stations, yards["Yard"]))
@@ -108,6 +110,7 @@ def build(seed, yards, distances, method):
         demands.append(["d" + str(number).zfill(3), o, d, category, volume, time_limit, revenue])
 
     def write(filename, header, rows):
+        """Write one CSV file of the instance."""
         with open(folder / filename, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(header)
@@ -119,11 +122,14 @@ def build(seed, yards, distances, method):
           [[n, "yes" if e else "no", c] for (n, c, e) in CATEGORIES])
     write("service_classes.csv", ["id", "speed_kmh", "max_cars"],
           [[c, speed, size] for c, (speed, size, factor) in CLASSES.items()])
-    write("services.csv", ["origin", "destination", "class", "mileage_km", "train_cost", "max_frequency"], services)
-    write("demands.csv", ["id", "origin", "destination", "category", "cars_per_day", "time_limit_h", "revenue"], demands)
-    (folder / "SOURCES.md").write_text(SOURCES.format(
-        yards=len(stations), services=len(services), demands=N_DEMANDS, seed=seed, method=method,
-        cars=CARS_PER_TRACK_DAY, acc=ACCUMULATION_TIME_H, tra=TRANSFER_TIME_H), encoding="utf-8", newline="\n")
+    write("services.csv", ["origin", "destination", "class", "mileage_km", "train_cost", "max_frequency"],
+          services)
+    write("demands.csv",
+          ["id", "origin", "destination", "category", "cars_per_day", "time_limit_h", "revenue"], demands)
+    text = SOURCES.format(yards=len(stations), services=len(services), demands=N_DEMANDS, seed=seed,
+                          method=method, cars=CARS_PER_TRACK_DAY, acc=ACCUMULATION_TIME_H,
+                          tra=TRANSFER_TIME_H)
+    (folder / "SOURCES.md").write_text(text, encoding="utf-8", newline="\n")
     return folder
 
 
@@ -150,8 +156,12 @@ synthetic demand later.
 """
 
 
-if __name__ == "__main__":
+def main():
     yards, distances, method = read_yards()
     print(len(yards), "yards; distances:", method)
     for seed in SEEDS:
         print("built", build(seed, yards, distances, method).name)
+
+
+if __name__ == "__main__":
+    main()

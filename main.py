@@ -14,6 +14,7 @@ CAPACITY_FACTOR = 1.0  # 1.0 = station capacities as in the data; 0.8 = 80 %, ..
 
 
 def print_result(data, result, policy):
+    """Print profit, costs, trains, routes and station flows of one solution."""
     print()
     print("=== policy:", policy, "===")
     print("status:", result["status"])
@@ -46,8 +47,12 @@ def print_result(data, result, policy):
         print("  ", v, ":", result["classified"][v], result["sorted"][v], result["reclassified"][v])
 
 
-if __name__ == "__main__":
+def main():
     data = read_data(FOLDER)
     for policy in POLICIES:
         result = solve(data, policy=policy, eps=EPS, capacity_factor=CAPACITY_FACTOR)
         print_result(data, result, policy)
+
+
+if __name__ == "__main__":
+    main()

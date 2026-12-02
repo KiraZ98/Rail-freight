@@ -2,17 +2,26 @@
 
     python compare_methods.py
 """
-from read_data import read_data
+from pathlib import Path
+
 from model import solve
+from read_data import read_data
 from two_stage import solve_two_stage
 
-FOLDER = "data/instances/xin2025_example"
+# ---- settings ----
+FOLDER = Path(__file__).parent / "data" / "instances" / "xin2025_example"
 
-data = read_data(FOLDER)
 
-a = solve(data)                                          # A: integrated model [OM], exact
-b = solve_two_stage(data)                                # B: decomposition, both stages exact
-c = solve_two_stage(data, second_stage="greedy")         # C: stage 1 exact, stage 2 greedy
+def main():
+    data = read_data(FOLDER)
+    results = {
+        "A": solve(data),                                   # integrated model [OM], exact
+        "B": solve_two_stage(data),                         # decomposition, both stages exact
+        "C": solve_two_stage(data, second_stage="greedy"),  # stage 1 exact, stage 2 greedy
+    }
+    for name, r in results.items():
+        print(name, round(r["profit"], 2), len(r["accepted"]), round(r["runtime"], 3), "s", r["status"])
 
-for name, r in [("A", a), ("B", b), ("C", c)]:
-    print(name, round(r["profit"], 2), len(r["accepted"]), round(r["runtime"], 3), "s", r["status"])
+
+if __name__ == "__main__":
+    main()

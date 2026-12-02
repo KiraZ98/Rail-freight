@@ -21,37 +21,39 @@ import rq3_experiments as rq3
 from model import solve
 from read_data import read_data
 
+# ---- settings ----
 STEPS = [0.02, 0.04, 0.06]
+SETTINGS = rq3.SETTINGS  # as in RQ1
 
 
-def main():
-    setting = rq3.suffix()[1:]
-    curves = pd.read_csv(rq1.RESULTS / ("rq3_curves_" + setting + ".csv"))
+def solve_all_steps(curves):
+    """Solve every curve at every step above its own S_min; returns one row per run."""
     rows = []
     for instance, part in curves.groupby("instance", sort=False):
         base = read_data(rq1.DATA / instance)
-        reference = solve(base, policy="mixed", integer_trains=rq3.INTEGER_TRAINS, time_limit=rq3.TIME_LIMIT)
+        reference = solve(base, policy="mixed", integer_trains=SETTINGS["integer_trains"],
+                          time_limit=SETTINGS["time_limit"])
         for _, c in part.iterrows():
             level = "published" if c["capacity_level"] == "published" else float(c["capacity_level"])
-            scenario = rq3.scenario_for(base, reference, level)
+            scenario = rq3.scenario_for(base, reference, level, SETTINGS)
             for step in STEPS:
                 eps = c["S_min"] + step
                 row = {"instance": instance, "capacity_level": rq1.level_name(level), "policy": c["policy"],
                        "step": step, "eps": eps, "P0": c["P0"], "profit": None, "loss": None,
                        "status": "above S_max"}
                 if eps <= c["S_max"] - rq3.TOLERANCE:
-                    result = rq3.run(scenario, c["policy"], eps=eps)
+                    result = rq3.run(scenario, c["policy"], SETTINGS, eps=eps)
                     row["status"] = result["status"]
                     if result["status"] != "no solution":
                         row["profit"] = result["profit"]
                         row["loss"] = (c["P0"] - result["profit"]) / c["P0"]
                 rows.append(row)
         print("done:", instance, flush=True)
+    return pd.DataFrame(rows)
 
-    table = pd.DataFrame(rows)
-    path = rq1.RESULTS / ("rq3_equal_steps_" + setting + ".csv")
-    table.to_csv(path, index=False)
 
+def print_tables(table):
+    """Relative loss per step, and the cost of the first step in money."""
     levels = [rq1.level_name(level) for level in rq3.CAPACITY_LEVELS]
     for step in STEPS:
         part = table[table["step"] == step]
@@ -71,6 +73,16 @@ def main():
         wide = part.pivot_table(index="capacity_level", columns="policy", values="cost", aggfunc=name)
         print(name)
         print(wide.reindex(levels)[rq3.POLICIES].round(0))
+
+
+def main():
+    setting = rq3.suffix(SETTINGS)[1:]
+    curves = pd.read_csv(rq1.RESULTS / ("rq3_curves_" + setting + ".csv"))
+    table = solve_all_steps(curves)
+    path = rq1.RESULTS / ("rq3_equal_steps_" + setting + ".csv")
+    table.to_csv(path, index=False)
+
+    print_tables(table)
     solved = table[table["status"] != "above S_max"]
     print("\n", len(solved), "runs, not proven optimal:", int((solved["status"] != "optimal").sum()))
     print("Saved to", path)

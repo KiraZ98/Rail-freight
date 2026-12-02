@@ -17,7 +17,8 @@ import rq1_experiments as rq1
 from model import solve
 from read_data import read_data
 
-TIME_LIMIT = 600
+# ---- settings ----
+TIME_LIMIT = 600  # seconds per run
 
 
 def main():

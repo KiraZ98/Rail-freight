@@ -20,6 +20,7 @@ def tracks_from_capacity(classification_capacity):
 
 
 def read_data(folder):
+    """Read the five CSV files of one instance folder and return everything in one dictionary."""
     folder = str(folder)
     nodes = pd.read_csv(folder + "/nodes.csv", dtype={"id": str})
     categories = pd.read_csv(folder + "/categories.csv")
@@ -59,7 +60,8 @@ def read_data(folder):
     data["mileage"] = dict(zip(data["services"], services["mileage_km"]))     # l_ijc, km
     data["train_cost"] = dict(zip(data["services"], services["train_cost"]))  # c_train, per train
     # maximal frequency in trains per day, only for the services where it is given
-    data["max_frequency"] = {s: b for s, b in zip(data["services"], services["max_frequency"]) if pd.notna(b)}  # beta
+    frequency = zip(data["services"], services["max_frequency"])
+    data["max_frequency"] = {s: b for s, b in frequency if pd.notna(b)}  # beta
 
     # ---- demands (set D) ----
     data["demands"] = list(demands["id"])

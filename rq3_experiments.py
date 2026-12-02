@@ -53,30 +53,36 @@ from model import solve
 from read_data import read_data
 
 
-# ---- experiment settings ----
-INSTANCES = rq1.INSTANCES          # the paper's case and five random networks, as in RQ1
-POLICIES = rq1.POLICIES            # mixed, intree, inseparable
-# The same levels as RQ1: "published", 1.0, 0.8, 0.6 ("none" = no yard limit can be added)
-CAPACITY_LEVELS = rq1.CAPACITY_LEVELS
-# Taken from RQ1 (can be changed on the command line, see main()):
-INTEGER_TRAINS = rq1.INTEGER_TRAINS        # README, Decision 5
-TRACK_LIMIT = rq1.TRACK_LIMIT              # README, Decision 6; tracks from rq1.set_tracks()
-# capacity scaling "peak" or "station" (README, Decision 3): rq1.CAPACITY_REFERENCE
-GRID_STEP = 0.01                   # one percentage point between eps values
-TIME_LIMIT = 600
-TOLERANCE = 1e-6                   # solve the right end at S_max - TOLERANCE to avoid round-off
+# ---- settings ----
+POLICIES = rq1.POLICIES                # mixed, intree, inseparable
+CAPACITY_LEVELS = rq1.CAPACITY_LEVELS  # as in RQ1 ("none" = no yard limit can be added)
+INSTANCES = {
+    "small": rq1.INSTANCES,            # the paper's case and five random networks, as in RQ1
+    "german": ["german_V19_D80_seed" + str(seed) for seed in [1, 2, 3]],
+}
+TOLERANCE = 1e-6                       # solve the right end at S_max - TOLERANCE to avoid round-off
 
+# The settings of one run of the script: as in RQ1, unless changed on the command line (main())
+SETTINGS = {
+    "network": "small",
+    "integer_trains": rq1.INTEGER_TRAINS,  # README, Decision 5
+    "track_limit": rq1.TRACK_LIMIT,        # README, Decision 6
+    "tracks_source": rq1.TRACKS_SOURCE,
+    "scaling": rq1.CAPACITY_REFERENCE,     # "peak" or "station" (README, Decision 3)
+    "grid_step": 0.01,                     # one percentage point between eps values
+    "time_limit": 600,                     # seconds per run
+}
 
-GERMAN = ["german_V19_D80_seed" + str(seed) for seed in [1, 2, 3]]
-NETWORK = "small"
-
-
-def suffix():
-    """Names the setting in the result files, e.g. _fractional_tracks_peak (_german_... for Germany)."""
-    return ("_german" if NETWORK == "german" else "") + ("_whole" if INTEGER_TRAINS else "_fractional") \
-        + ("_tracks" if TRACK_LIMIT else "") + "_" + rq1.CAPACITY_REFERENCE
 COLOUR = {"mixed": "#2a78d6", "intree": "#eb6834", "inseparable": "#1baf7a"}
 MARKER = {"mixed": "o", "intree": "s", "inseparable": "^"}
+
+
+def suffix(settings):
+    """Names the setting in the result files, e.g. _fractional_tracks_peak (_german_... for Germany)."""
+    name = "_german" if settings["network"] == "german" else ""
+    name += "_whole" if settings["integer_trains"] else "_fractional"
+    name += "_tracks" if settings["track_limit"] else ""
+    return name + "_" + settings["scaling"]
 
 
 def level_name(level):
@@ -84,14 +90,16 @@ def level_name(level):
     return "no yard limit" if level == "none" else rq1.level_name(level)
 
 
-def run(data, policy, eps=None):
+def run(data, policy, settings, eps=None):
     """Maximise profit; eps = minimum share of demand (in cars) that must be served.
     The track limit applies when it is switched on and the scenario has track counts."""
-    return solve(data, policy=policy, eps=eps, integer_trains=INTEGER_TRAINS, time_limit=TIME_LIMIT,
-                 track_limit=TRACK_LIMIT and bool(data.get("tracks")))
+    return solve(data, policy=policy, eps=eps, integer_trains=settings["integer_trains"],
+                 time_limit=settings["time_limit"],
+                 track_limit=settings["track_limit"] and bool(data.get("tracks")))
 
 
 def without_yard_limits(data):
+    """The same network without capacity and track limits."""
     scenario = dict(data)
     scenario["classification_capacity"] = {}
     scenario["sorting_capacity"] = {}
@@ -99,13 +107,13 @@ def without_yard_limits(data):
     return scenario
 
 
-def scenario_for(data, reference, level):
+def scenario_for(data, reference, level, settings):
     """The instance at one capacity level, exactly as in RQ1 (rq1.set_capacity, rq1.set_tracks)."""
     if level == "none":
         return without_yard_limits(data)
-    scenario = rq1.set_capacity(data, reference, level)
-    if TRACK_LIMIT:
-        scenario = rq1.set_tracks(scenario)
+    scenario = rq1.set_capacity(data, reference, level, settings["scaling"])
+    if settings["track_limit"]:
+        scenario = rq1.set_tracks(scenario, settings["tracks_source"])
     return scenario
 
 
@@ -119,34 +127,38 @@ def cars_only(data):
 
 
 def share(result):
+    """Share of the demand (in cars) that a plan serves."""
     return result["demand_served"] / result["total_demand"]
 
 
-def run_instance(instance):
+def run_instance(instance, settings):
     """Solve all curves of one instance on a common eps grid."""
     base = read_data(rq1.DATA / instance)
     free = cars_only(base)
     # capacity levels are scaled from this plan; as in RQ1 it is solved without a track limit
-    reference = solve(base, policy="mixed", integer_trains=INTEGER_TRAINS, time_limit=TIME_LIMIT)
+    reference = solve(base, policy="mixed", integer_trains=settings["integer_trains"],
+                      time_limit=settings["time_limit"])
 
     # Steps 1 and 2: both ends of every curve
     curves = []
     for level in CAPACITY_LEVELS:
-        scenario = scenario_for(base, reference, level)
-        free_scenario = scenario_for(free, reference, level)
+        scenario = scenario_for(base, reference, level, settings)
+        free_scenario = scenario_for(free, reference, level, settings)
         for policy in POLICIES:
-            left = run(scenario, policy)
-            ceiling = run(free_scenario, policy)
+            left = run(scenario, policy, settings)
+            ceiling = run(free_scenario, policy, settings)
             curves.append({"instance": instance, "capacity_level": level, "policy": policy,
                            "P0": left["profit"], "S_min": share(left), "S_max": share(ceiling),
                            "status_P0": left["status"], "status_S_max": ceiling["status"],
                            "scenario": scenario})
-    p0_ref = next(c["P0"] for c in curves if c["capacity_level"] == CAPACITY_LEVELS[0] and c["policy"] == "mixed")
+    p0_ref = next(c["P0"] for c in curves
+                  if c["capacity_level"] == CAPACITY_LEVELS[0] and c["policy"] == "mixed")
 
     # Step 3: the common grid, from the lowest S_min to the highest S_max of this instance
-    low = math.floor(min(c["S_min"] for c in curves) / GRID_STEP) * GRID_STEP
+    step = settings["grid_step"]
+    low = math.floor(min(c["S_min"] for c in curves) / step) * step
     high = max(c["S_max"] for c in curves)
-    grid = np.round(np.arange(low, high + GRID_STEP / 2, GRID_STEP), 6)
+    grid = np.round(np.arange(low, high + step / 2, step), 6)
 
     rows = []
     for c in curves:
@@ -158,7 +170,7 @@ def run_instance(instance):
                 # constraint not binding: the profit-maximising plan already serves eps
                 profit, served, status = c["P0"], c["S_min"], "not binding"
             else:
-                result = run(c["scenario"], c["policy"], eps=float(eps))
+                result = run(c["scenario"], c["policy"], settings, eps=float(eps))
                 if result["status"] == "no solution":
                     continue  # just above S_max after rounding
                 profit, served, status = result["profit"], share(result), result["status"]
@@ -258,6 +270,7 @@ def plot_summary(top, path):
 
 
 def print_summary(curves, top):
+    """Both ends of the curves, the profit lost without eps, and the losses at the common eps."""
     order = lambda table: table.reindex(CAPACITY_LEVELS)[POLICIES]
     print("\n=== RQ3 relative profit loss: mean of the instances ===")
     print("\nLeft end S_min and right end S_max of the curves (share of demand served):")
@@ -278,40 +291,48 @@ def print_summary(curves, top):
                                            values=column, sort=False))).round(1).to_string())
 
 
-def main():
-    global INTEGER_TRAINS, TRACK_LIMIT, INSTANCES, NETWORK, TIME_LIMIT, GRID_STEP
+def read_settings():
+    """The settings from the command line; everything not given is as in RQ1."""
+    settings = dict(SETTINGS)
     parser = argparse.ArgumentParser(description="RQ3 relative profit loss. Defaults: as in RQ1.")
     parser.add_argument("--trains", choices=["fractional", "whole"],
-                        default="whole" if INTEGER_TRAINS else "fractional")
-    parser.add_argument("--tracks", choices=["on", "off"], default="on" if TRACK_LIMIT else "off")
-    parser.add_argument("--scaling", choices=["peak", "station"], default=rq1.CAPACITY_REFERENCE)
-    parser.add_argument("--network", choices=["small", "german"], default="small",
+                        default="whole" if settings["integer_trains"] else "fractional")
+    parser.add_argument("--tracks", choices=["on", "off"], default="on" if settings["track_limit"] else "off")
+    parser.add_argument("--scaling", choices=["peak", "station"], default=settings["scaling"])
+    parser.add_argument("--network", choices=["small", "german"], default=settings["network"],
                         help="german: as rq1_german.py, real track counts fixed at every level, 120 s")
-    parser.add_argument("--grid", type=float, default=GRID_STEP, help="eps step (0.01 = 1 pp)")
+    parser.add_argument("--grid", type=float, default=settings["grid_step"], help="eps step (0.01 = 1 pp)")
     args = parser.parse_args()
-    NETWORK = args.network
-    GRID_STEP = args.grid
-    if NETWORK == "german":
-        INSTANCES = GERMAN
-        rq1.TRACKS_SOURCE = "data"   # the Bundestag track counts, as in rq1_german.py
-        TIME_LIMIT = 120             # as in rq1_german.py
-    INTEGER_TRAINS = args.trains == "whole"
-    TRACK_LIMIT = args.tracks == "on"
-    rq1.CAPACITY_REFERENCE = args.scaling   # rq1.set_capacity reads this setting
-    tag = suffix()
-    print(f"Setting: {NETWORK} network, {args.trains} trains, track limit {args.tracks}, "
-          f"{args.scaling} scaling, eps step {GRID_STEP}", flush=True)
 
+    settings["network"] = args.network
+    settings["integer_trains"] = args.trains == "whole"
+    settings["track_limit"] = args.tracks == "on"
+    settings["scaling"] = args.scaling
+    settings["grid_step"] = args.grid
+    if args.network == "german":
+        settings["tracks_source"] = "data"  # the Bundestag track counts, as in rq1_german.py
+        settings["time_limit"] = 120        # as in rq1_german.py
+    print(f"Setting: {args.network} network, {args.trains} trains, track limit {args.tracks}, "
+          f"{args.scaling} scaling, eps step {args.grid}", flush=True)
+    return settings
+
+
+def main():
+    settings = read_settings()
+    tag = suffix(settings)
     rq1.RESULTS.mkdir(parents=True, exist_ok=True)
+
     all_rows, all_curves = [], []
-    for instance in INSTANCES:
-        rows, curves = run_instance(instance)
+    for instance in INSTANCES[settings["network"]]:
+        rows, curves = run_instance(instance, settings)
         all_rows += rows
         all_curves += curves
-    setting = {"network": NETWORK, "trains": args.trains, "track_limit": args.tracks,
-               "scaling": args.scaling}
-    runs = pd.DataFrame(all_rows).assign(**setting)
-    curves = pd.DataFrame(all_curves).assign(**setting)
+    columns = {"network": settings["network"],
+               "trains": "whole" if settings["integer_trains"] else "fractional",
+               "track_limit": "on" if settings["track_limit"] else "off",
+               "scaling": settings["scaling"]}
+    runs = pd.DataFrame(all_rows).assign(**columns)
+    curves = pd.DataFrame(all_curves).assign(**columns)
 
     runs.to_csv(rq1.RESULTS / f"rq3_runs{tag}.csv", index=False)
     curves.to_csv(rq1.RESULTS / f"rq3_curves{tag}.csv", index=False)

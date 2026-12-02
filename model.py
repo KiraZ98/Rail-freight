@@ -4,9 +4,10 @@ The model is [OM] of Xin, Wu & Wang (2025), Journal of Rail Transport Planning &
 33, 100495, equations (1)-(13). The equation numbers are written next to each constraint.
 Our additions are marked with "EXTENSION".
 """
+import math
+
 import gurobipy as gp
 from gurobipy import GRB
-import math
 
 # Blocking rule used for express and for non-express goods under each policy.
 # "mixed" is the paper's model; the two single policies are its Section 6.3.3.
@@ -32,9 +33,11 @@ def solve(data, policy="mixed", eps=None, capacity_factor=1.0, penalty=None,
     integer_trains   False = fractional trains per day as in Xin, Wu & Wang (2025);
                      True = whole trains as in Xin (2022)
     time_limit       Gurobi time limit in seconds
+    verbose          True = show the Gurobi log
     track_limit      EXTENSION: hard limit on the sorting tracks per station
                      (Xiao et al. 2020, constraints (8)-(10))
     cars_per_track   cars one track can hold (200 in Xiao et al. 2020)
+    mip_gap          Gurobi stops at this gap (1e-4 is Gurobi's default)
     """
     # ------------------------------------------------------------------
     # Sets and parameters
@@ -177,7 +180,8 @@ def solve(data, policy="mixed", eps=None, capacity_factor=1.0, penalty=None,
     # ------------------------------------------------------------------
     total_revenue = gp.quicksum(revenue[k] * y[k] for k in D)
     total_train_cost = gp.quicksum(train_cost[s] * f[s] for s in S)
-    total_car_cost = gp.quicksum(car_cost[k] * mileage[i, j, c] * volume[k] * x[k, i, j, c] for k in D for (i, j, c) in S)
+    total_car_cost = gp.quicksum(car_cost[k] * mileage[i, j, c] * volume[k] * x[k, i, j, c]
+                                 for k in D for (i, j, c) in S)
     total_penalty = (penalty or 0) * (over_in.sum() + over_out.sum())  # EXTENSION
 
     m.setObjective(total_revenue - total_train_cost - total_car_cost - total_penalty, GRB.MAXIMIZE)

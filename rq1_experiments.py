@@ -4,7 +4,8 @@ preserve profit and demand compared with a single policy?
     python rq1_experiments.py
 
 Runs every combination of demand level x capacity level x policy on every instance in
-INSTANCES. Saves one row per run to results/rq1_runs.csv and three figures per instance.
+INSTANCES. Saves one row per run to results/rq1_runs.csv and three figures per instance
+(with the track limit: rq1_runs_tracks.csv and four figures, see SUFFIX).
 """
 import copy
 from pathlib import Path
@@ -28,12 +29,13 @@ CAPACITY_REFERENCE = "peak"                     # "peak" or "station", see set_c
 INTEGER_TRAINS = False                          # False = fractional trains as in the base paper
 TIME_LIMIT = 600                                # seconds per run
 
-TRACK_LIMIT = True          # EXTENSION: hard track limit per station (Xiao et al. 2020)
+TRACK_LIMIT = True           # EXTENSION: hard track limit per station (Xiao et al. 2020)
 TRACKS_SOURCE = "capacity"   # "capacity": recomputed from each scenario's capacity, so tracks tighten
                              #   together with the capacity level (read_data.tracks_from_capacity)
                              # "data": the tracks column of nodes.csv, fixed at every capacity level
 # Suffix for result files, so runs with different settings never overwrite each other
 SUFFIX = ("_integer" if INTEGER_TRAINS else "") + ("_tracks" if TRACK_LIMIT else "")
+
 
 # ----------------------------------------------------------------------
 # Scenarios
@@ -63,23 +65,23 @@ def add_demand_growth(data, growth):
     return new
 
 
-def set_capacity(data, reference, level):
+def set_capacity(data, reference, level, scaling=CAPACITY_REFERENCE):
     """Return a copy of the data with the station capacities of one capacity level.
 
     reference  the solution of the mixed policy at base demand and published capacities
     level      "published" keeps the capacities of the data. A number (1.0, 0.8, 0.6) sets
                them relative to what the stations handle in the reference solution:
 
-    CAPACITY_REFERENCE = "peak":    all published capacities are scaled by one common factor,
-                                    so that at level 1.0 the busiest station is exactly full.
-                                    The stations keep their published size ratios.
-    CAPACITY_REFERENCE = "station": every station gets level x the cars it handles in the
-                                    reference solution, so every station is equally tight.
+    scaling = "peak":    all published capacities are scaled by one common factor, so that at
+                         level 1.0 the busiest station is exactly full. The stations keep
+                         their published size ratios.
+    scaling = "station": every station gets level x the cars it handles in the reference
+                         solution, so every station is equally tight.
     """
     new = copy.deepcopy(data)
     if level == "published":
         return new
-    if CAPACITY_REFERENCE == "peak":
+    if scaling == "peak":
         peak = max(max(reference["classified"][v] / data["classification_capacity"][v],
                        reference["sorted"][v] / data["sorting_capacity"][v]) for v in data["stations"])
         for v in data["stations"]:
@@ -91,20 +93,25 @@ def set_capacity(data, reference, level):
             new["sorting_capacity"][v] = level * reference["sorted"][v]
     return new
 
-# EXTENSION: track limit
-def set_tracks(data):
-    """Return a copy of the data with the track count of every station (used if TRACK_LIMIT)."""
+
+def set_tracks(data, source=TRACKS_SOURCE):
+    """EXTENSION: return a copy of the data with the track count of every station.
+
+    source = "capacity": computed from the (scaled) capacity of this scenario
+    source = "data":     the tracks column of nodes.csv, unchanged
+    """
     new = copy.deepcopy(data)
-    if TRACKS_SOURCE == "capacity":  # from the (scaled) capacity of this scenario
+    if source == "capacity":
         new["tracks"] = {v: tracks_from_capacity(data["classification_capacity"][v])
                          for v in data["stations"] if v in data["classification_capacity"]}
-    return new                       # "data": the tracks column of nodes.csv, unchanged
+    return new
 
 
 # ----------------------------------------------------------------------
 # Metrics of one run
 # ----------------------------------------------------------------------
 def metrics(data, result):
+    """The results of one run as one row of the results table."""
     served = result["demand_served"]
 
     # routing behaviour
@@ -115,11 +122,14 @@ def metrics(data, result):
     cars_carried = sum(data["volume"][k] * len(result["routes"][k]) for k in result["accepted"])
     places = sum(trains * data["train_size"][c] for (i, j, c), trains in result["trains"].items())
 
-    # station utilisation against the capacities of this scenario
+    # station utilisation against the capacities of this scenario; a station without any capacity
+    # (possible with station scaling) handles no cars and is left out
     utilisation = []
     for v in data["stations"]:
-        utilisation.append(result["classified"][v] / data["classification_capacity"][v])
-        utilisation.append(result["sorted"][v] / data["sorting_capacity"][v])
+        if data["classification_capacity"][v] > 0:
+            utilisation.append(result["classified"][v] / data["classification_capacity"][v])
+        if data["sorting_capacity"][v] > 0:
+            utilisation.append(result["sorted"][v] / data["sorting_capacity"][v])
 
     # EXTENSION: track use = tracks needed / tracks available
     track_use = [result["tracks_used"][v] / data["tracks"][v]
@@ -144,7 +154,7 @@ def metrics(data, result):
         "limits_reached": sum(1 for u in utilisation if u > 0.999),
         "runtime_s": result["runtime"],
         "gap": result["gap"],
-        #EXTENSION: track use metrics
+        # EXTENSION: track use
         "peak_track_utilisation": max(track_use) if track_use else 0,
         "track_limits_reached": sum(1 for v in data.get("tracks", {})
                                     if result["tracks_used"][v] >= data["tracks"][v]),
@@ -154,49 +164,58 @@ def metrics(data, result):
 # ----------------------------------------------------------------------
 # Run all scenarios
 # ----------------------------------------------------------------------
-def run_grid(instance):
+def run_grid(instance, integer_trains=INTEGER_TRAINS, track_limit=TRACK_LIMIT,
+             tracks_source=TRACKS_SOURCE, scaling=CAPACITY_REFERENCE, time_limit=TIME_LIMIT,
+             solver=solve):
+    """Run all scenarios and policies on one instance; returns one row per run.
+    solver: the function that solves one run (rq1_german.py passes its own)."""
     base = read_data(DATA / instance)
-    reference = solve(base, policy="mixed", integer_trains=INTEGER_TRAINS, time_limit=TIME_LIMIT)
+    # the plan that the capacity levels refer to
+    reference = solver(base, policy="mixed", integer_trains=integer_trains, time_limit=time_limit)
 
     rows = []
     for growth in DEMAND_GROWTH:
         demand_data = add_demand_growth(base, growth)
         for level in CAPACITY_LEVELS:
-            scenario = set_capacity(demand_data, reference, level)
-            if TRACK_LIMIT:
-                scenario = set_tracks(scenario)
+            scenario = set_capacity(demand_data, reference, level, scaling)
+            if track_limit:
+                scenario = set_tracks(scenario, tracks_source)
             for policy in POLICIES:
-                result = solve(scenario, policy=policy, integer_trains=INTEGER_TRAINS, 
-                               time_limit=TIME_LIMIT, track_limit=TRACK_LIMIT)
-                row = {"instance": instance, "demand_growth": growth, "capacity_level": level, "policy": policy}
+                result = solver(scenario, policy=policy, integer_trains=integer_trains,
+                                time_limit=time_limit, track_limit=track_limit)
+                row = {"instance": instance, "demand_growth": growth,
+                       "capacity_level": level, "policy": policy}
                 row.update(metrics(scenario, result))
                 rows.append(row)
-                print("done:", instance, ", demand +" + str(round(growth * 100)) + " %,", "capacity", level, ",", policy,
-                      "-> profit", round(result["profit"]))
+                print("done:", instance, ", demand +" + str(round(growth * 100)) + " %,", "capacity",
+                      level, ",", policy, "-> profit", round(result["profit"]))
     return pd.DataFrame(rows)
 
 
 def short_name(instance):
+    """Short column name of an instance, for example "seed1"."""
     return instance.split("_")[-1] if instance.startswith("random") else instance.replace("_example", "")
 
 
-def scenario_table(values):
+def scenario_table(values, instances):
     """Rows = demand growth and capacity level, columns = instances, plus their mean."""
     table = values.unstack("instance")
-    table = table.reindex(index=[(g, c) for g in DEMAND_GROWTH for c in CAPACITY_LEVELS])[INSTANCES]
-    table.columns = [short_name(instance) for instance in INSTANCES]
+    table = table.reindex(index=[(g, c) for g in DEMAND_GROWTH for c in CAPACITY_LEVELS])[instances]
+    table.columns = [short_name(instance) for instance in instances]
     table["mean"] = table.mean(axis=1)
     return table
 
 
-def print_summary(runs):
+def print_summary(runs, track_limit=TRACK_LIMIT):
     """The advantage of mixed blocking and the routing metrics, per scenario and instance."""
+    instances = list(runs["instance"].unique())
     index = ["demand_growth", "capacity_level", "instance"]
     profit = runs.pivot(index=index, columns="policy", values="profit")
     for other in ["intree", "inseparable"]:
         print()
         print("Profit of the mixed policy compared with the " + other + " policy (%)")
-        print(scenario_table(100 * (profit["mixed"] - profit[other]) / profit[other]).round(1).to_string())
+        advantage = 100 * (profit["mixed"] - profit[other]) / profit[other]
+        print(scenario_table(advantage, instances).round(1).to_string())
 
     # Share of the inseparable policy's advantage over intree that the mixed policy keeps,
     # pooled over the instances (instances where all three policies earn the same add nothing).
@@ -206,19 +225,19 @@ def print_summary(runs):
     share = 100 * gain / gap.where(gap > 1)
     share = share.reindex([(g, c) for g in DEMAND_GROWTH for c in CAPACITY_LEVELS])
     print()
-    print("Share of the inseparable advantage over intree that the mixed policy captures (%, pooled over instances)")
+    print("Share of the inseparable advantage over intree that the mixed policy captures "
+          "(%, pooled over instances)")
     print(share.round(1).to_string())
 
     tables = [("service_level", "Share of demand served, mixed policy"),
               ("reclass_per_car", "Reclassifications per served car, mixed policy")]
-    # EXTENSION
-    if TRACK_LIMIT:
+    if track_limit:  # EXTENSION
         tables.append(("peak_track_utilisation", "Track use at the busiest station, mixed policy"))
     for column, title in tables:
         mixed = runs[runs["policy"] == "mixed"].set_index(index)[column]
         print()
         print(title)
-        print(scenario_table(mixed).round(2).to_string())
+        print(scenario_table(mixed, instances).round(2).to_string())
 
 
 # ----------------------------------------------------------------------
@@ -230,6 +249,7 @@ INK, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#898781", "#e1e0d9", "#c3c2b7", "#
 
 
 def level_name(level):
+    """Name of a capacity level for tables and figures: "published", "100 %", ..."""
     return "published" if level == "published" else str(round(level * 100)) + " %"
 
 
@@ -272,6 +292,7 @@ def make_figure(runs, instance, column, title, unit, scale, filename):
 
 
 def make_figures(runs, instance):
+    """The three (with the track limit four) figures of one instance."""
     make_figure(runs, instance, "profit", "Profit by blocking policy as station capacity tightens",
                 "Profit (million CNY)", 1e-6, "rq1_profit.png")
     make_figure(runs, instance, "service_level", "Share of demand served by blocking policy",
@@ -283,7 +304,7 @@ def make_figures(runs, instance):
                     "Tracks needed (% of tracks)", 100, "rq1_tracks.png")
 
 
-if __name__ == "__main__":
+def main():
     RESULTS.mkdir(exist_ok=True)
     all_runs = []
     for instance in INSTANCES:
@@ -296,3 +317,7 @@ if __name__ == "__main__":
     print_summary(runs)
     print()
     print("Saved", len(runs), "runs to", RESULTS / filename, "and the figures per instance to", RESULTS)
+
+
+if __name__ == "__main__":
+    main()

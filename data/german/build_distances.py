@@ -43,7 +43,8 @@ import pandas as pd
 XLSX = "AMORE_network_data.xlsx"
 
 
-def read_inputs(use_all: bool):
+def read_inputs(use_all):
+    """The yards of the sheet (model yards, or all 28) and the detour factor."""
     yards = pd.read_excel(XLSX, sheet_name="Yards", header=0)
     yards["Rank"] = pd.to_numeric(yards["Rank"], errors="coerce")
     yards = yards[yards["Yard"].notna() & yards["Rank"].notna()].copy()
@@ -55,14 +56,17 @@ def read_inputs(use_all: bool):
     return yards.reset_index(drop=True), detour
 
 
-def geocode(yards: pd.DataFrame) -> pd.DataFrame:
+def geocode(yards):
+    """Add latitude and longitude: from the sheet if given, otherwise from Nominatim."""
     import osmnx as ox
 
     lats, lons = [], []
     for _, r in yards.iterrows():
         lat, lon = r.get("Latitude"), r.get("Longitude")
         if pd.notna(lat) and pd.notna(lon):
-            lats.append(float(lat)); lons.append(float(lon)); continue
+            lats.append(float(lat))
+            lons.append(float(lon))
+            continue
         query = f"{r['Geocode query (edit if lookup fails)']}, Deutschland"
         try:
             lat, lon = ox.geocode(query)
@@ -70,7 +74,8 @@ def geocode(yards: pd.DataFrame) -> pd.DataFrame:
         except Exception:
             lat, lon = float("nan"), float("nan")
             print(f"  MISSING {r['Yard']:<25} -> type lat/lon into the Yards sheet")
-        lats.append(lat); lons.append(lon)
+        lats.append(lat)
+        lons.append(lon)
         time.sleep(1.1)  # Nominatim usage policy: max 1 request per second
     yards = yards.copy()
     yards["Latitude"], yards["Longitude"] = lats, lons
@@ -78,6 +83,7 @@ def geocode(yards: pd.DataFrame) -> pd.DataFrame:
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
+    """Straight-line distance in km on the globe."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dphi, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
@@ -85,12 +91,14 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 
 def fallback_matrix(yards, detour):
+    """Straight-line distances x detour factor."""
     names = list(yards["Yard"])
     m = pd.DataFrame(0.0, index=names, columns=names)
     for i, a in yards.iterrows():
         for j, b in yards.iterrows():
             if i != j:
-                m.iloc[i, j] = round(haversine_km(a.Latitude, a.Longitude, b.Latitude, b.Longitude) * detour, 1)
+                straight = haversine_km(a.Latitude, a.Longitude, b.Latitude, b.Longitude)
+                m.iloc[i, j] = round(straight * detour, 1)
     return m
 
 
@@ -109,6 +117,7 @@ def median_ratio(m, yards):
 
 
 def rail_matrix(yards):
+    """Shortest rail distances between all yards on the OpenStreetMap main-line network."""
     import networkx as nx
     import osmnx as ox
 

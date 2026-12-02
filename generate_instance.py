@@ -41,6 +41,7 @@ CLASSES = {"Ordinary": (80, 50, 1.0), "Fast": (120, 30, 1.1), "Express": (160, 2
 
 
 def generate_instance(n_stations, n_services, n_demands, seed, folder):
+    """Draw one random instance and write its five CSV files and SOURCES.md to the folder."""
     rng = random.Random(seed)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -51,7 +52,8 @@ def generate_instance(n_stations, n_services, n_demands, seed, folder):
     y = {v: rng.uniform(-1000, 1000) for v in stations}
 
     def distance(a, b):
-        return math.hypot(x[a] - x[b], y[a] - y[b])  # Euclidean distance dis(a, b)
+        """Euclidean distance dis(a, b)."""
+        return math.hypot(x[a] - x[b], y[a] - y[b])
 
     nodes = []
     for v in stations:
@@ -60,38 +62,25 @@ def generate_instance(n_stations, n_services, n_demands, seed, folder):
         cap_in = rng.randint(1000, 5000)          # classification capacity
         cap_out = rng.randint(1000, 5000)         # sorting capacity
         tracks = tracks_from_capacity(cap_in)     # EXTENSION: tracks implied by the capacity
-        nodes.append([
-            v, "Station " + v, 
-            acc, 
-            tra, 
-            cap_in, 
-            cap_out, 
-            round(x[v], 1), round(y[v], 1), 
-            tracks
-        ])
-    
+        nodes.append([v, "Station " + v, acc, tra, cap_in, cap_out, round(x[v], 1), round(y[v], 1), tracks])
 
     # ---- services: random origin, destination and class; no service twice ----
     possible = [(i, j, c) for i in stations for j in stations if i != j for c in CLASSES]
     if n_services > len(possible):
-        raise ValueError("at most " + str(len(possible)) + " services are possible with " + str(n_stations) + " stations")
+        raise ValueError("at most " + str(len(possible)) + " services are possible")
     services = []
     for (i, j, c) in sorted(rng.sample(possible, n_services), key=lambda s: (int(s[0]), int(s[1]), s[2])):
         factor = CLASSES[c][2]
-        services.append([
-            i, j, c,
-            round(distance(i, j)),                # mileage
-            round(50 * distance(i, j) * factor),  # train cost, equation (49)
-            rng.randint(1, 5),                    # maximal frequency
-        ])
+        mileage = round(distance(i, j))
+        train_cost = round(50 * distance(i, j) * factor)  # equation (49)
+        max_frequency = rng.randint(1, 5)
+        services.append([i, j, c, mileage, train_cost, max_frequency])
 
     # ---- demands: random origin, destination and category; no (o, d, category) twice ----
     slowest = min(speed for (speed, size, factor) in CLASSES.values())
     possible = [(o, d, p) for o in stations for d in stations if o != d for p in range(len(CATEGORIES))]
-    
-    
     if n_demands > len(possible):
-        raise ValueError("at most " + str(len(possible)) + " demands are possible with " + str(n_stations) + " stations")
+        raise ValueError("at most " + str(len(possible)) + " demands are possible")
     demands = []
     chosen = sorted(rng.sample(possible, n_demands), key=lambda k: (int(k[0]), int(k[1]), k[2]))
     for number, (o, d, p) in enumerate(chosen, 1):
@@ -107,6 +96,7 @@ def generate_instance(n_stations, n_services, n_demands, seed, folder):
 
     # ---- write the files ----
     def write(filename, header, rows):
+        """Write one CSV file of the instance."""
         with open(folder / filename, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(header)
@@ -118,11 +108,13 @@ def generate_instance(n_stations, n_services, n_demands, seed, folder):
           [[name, "yes" if express else "no", cost] for (name, cost, express) in CATEGORIES])
     write("service_classes.csv", ["id", "speed_kmh", "max_cars"],
           [[c, speed, size] for c, (speed, size, factor) in CLASSES.items()])
-    write("services.csv", ["origin", "destination", "class", "mileage_km", "train_cost", "max_frequency"], services)
-    write("demands.csv", ["id", "origin", "destination", "category", "cars_per_day", "time_limit_h", "revenue"], demands)
+    write("services.csv", ["origin", "destination", "class", "mileage_km", "train_cost", "max_frequency"],
+          services)
+    write("demands.csv",
+          ["id", "origin", "destination", "category", "cars_per_day", "time_limit_h", "revenue"], demands)
 
-    (folder / "SOURCES.md").write_text(SOURCES.format(
-        stations=n_stations, services=n_services, demands=n_demands, seed=seed), encoding="utf-8", newline="\n")
+    text = SOURCES.format(stations=n_stations, services=n_services, demands=n_demands, seed=seed)
+    (folder / "SOURCES.md").write_text(text, encoding="utf-8", newline="\n")
 
 
 SOURCES = """# Sources: random instance
@@ -163,10 +155,11 @@ Choices of ours, where the paper gives no detail:
 
 
 def instance_name(n_stations, n_services, n_demands, seed):
-    return "random_V" + str(n_stations) + "_S" + str(n_services) + "_D" + str(n_demands) + "_seed" + str(seed)
+    """Folder name, for example random_V10_S80_D40_seed1."""
+    return "random_V%d_S%d_D%d_seed%d" % (n_stations, n_services, n_demands, seed)
 
 
-if __name__ == "__main__":
+def main():
     for (n_stations, n_services, n_demands) in SIZES:
         for seed in SEEDS:
             name = instance_name(n_stations, n_services, n_demands, seed)
@@ -175,3 +168,7 @@ if __name__ == "__main__":
                 continue
             generate_instance(n_stations, n_services, n_demands, seed, OUTPUT / name)
             print("generated", name)
+
+
+if __name__ == "__main__":
+    main()

@@ -23,11 +23,13 @@ import rq1_experiments as rq1
 from model import solve
 from read_data import read_data
 
+# ---- settings ----
 PENALTIES = [1500, 150, 15000]  # 1500 = main case; the others are the sensitivity
 TRACK_LIMITS = [False, True]
 
 
 def run_instance(instance):
+    """Run all scenarios, policies and penalties on one instance; returns one row per run."""
     base = read_data(rq1.DATA / instance)
     # the same reference plan as in rq1_experiments.py, solved with hard limits
     reference = solve(base, policy="mixed", integer_trains=rq1.INTEGER_TRAINS, time_limit=rq1.TIME_LIMIT)
